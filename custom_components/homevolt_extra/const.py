@@ -21,6 +21,7 @@ CONF_STATUS_INTERVAL: Final = "status_interval"
 CONF_IGNORE_EXACT: Final = "ignore_exact"
 CONF_IGNORE_CONTAINS: Final = "ignore_contains"
 CONF_LINKED_DEVICE: Final = "linked_device"
+CONF_CORE_ENTRY_ID: Final = "core_entry_id"
 
 # Minutes.
 DEFAULT_LOGS_INTERVAL: Final = 10

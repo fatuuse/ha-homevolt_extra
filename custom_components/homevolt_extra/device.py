@@ -7,7 +7,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_LINKED_DEVICE, CORE_DOMAIN, DOMAIN
-from .coordinator import HomevoltExtraConfigEntry
+from .coordinator import HomevoltExtraConfigEntry, async_get_core_entry
 from .summaries import normalize_host, pick_root_device
 
 type Identifiers = set[tuple[str, str]]
@@ -38,8 +38,12 @@ def async_resolve_linked_identifiers(
     ):
         return _core_identifiers(device) or None
 
-    for core_entry in hass.config_entries.async_entries(CORE_DOMAIN):
-        if not _same_host(core_entry.data.get(CONF_HOST), entry.data[CONF_HOST]):
+    if linked_core := async_get_core_entry(hass, entry):
+        candidates = [linked_core]
+    else:
+        candidates = hass.config_entries.async_entries(CORE_DOMAIN)
+    for core_entry in candidates:
+        if not _same_host(core_entry.data.get(CONF_HOST), entry.runtime_data.host):
             continue
         devices = dr.async_entries_for_config_entry(dev_reg, core_entry.entry_id)
         root = pick_root_device((d.id, d.via_device_id) for d in devices)

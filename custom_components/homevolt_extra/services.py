@@ -16,7 +16,13 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .api import HomevoltExtraAuthError, HomevoltExtraError
-from .const import ATTR_COMMAND, ATTR_CONFIG_ENTRY_ID, DOMAIN, SERVICE_CONSOLE_COMMAND
+from .const import (
+    ATTR_COMMAND,
+    ATTR_CONFIG_ENTRY_ID,
+    CONF_CORE_ENTRY_ID,
+    DOMAIN,
+    SERVICE_CONSOLE_COMMAND,
+)
 from .coordinator import HomevoltExtraConfigEntry
 from .summaries import validate_command
 
@@ -56,7 +62,8 @@ async def _async_console_command(call: ServiceCall) -> ServiceResponse:
     try:
         output = await data.client.async_console(command)
     except HomevoltExtraAuthError as err:
-        entry.async_start_reauth(call.hass)
+        if not entry.data.get(CONF_CORE_ENTRY_ID):
+            entry.async_start_reauth(call.hass)
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="invalid_auth"
         ) from err

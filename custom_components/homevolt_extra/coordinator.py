@@ -9,8 +9,8 @@ from typing import ClassVar
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
@@ -25,12 +25,14 @@ from .api import (
     HomevoltExtraError,
 )
 from .const import (
+    CONF_CORE_ENTRY_ID,
     CONF_ERRORS_INTERVAL,
     CONF_IGNORE_CONTAINS,
     CONF_IGNORE_EXACT,
     CONF_LOGS_INTERVAL,
     CONF_SCHEDULE_INTERVAL,
     CONF_STATUS_INTERVAL,
+    CORE_DOMAIN,
     DEFAULT_ERRORS_INTERVAL,
     DEFAULT_IGNORE_CONTAINS,
     DEFAULT_IGNORE_EXACT,
@@ -48,6 +50,7 @@ from .summaries import (
     ParseError,
     ScheduleSummary,
     StatusSummary,
+    normalize_host,
     parse_errors,
     parse_logs,
     parse_schedule,
@@ -95,6 +98,11 @@ class HomevoltExtraCoordinator[T](DataUpdateCoordinator[T]):
         try:
             raw = await self.client.async_get_json(self.endpoint, self._params())
         except HomevoltExtraAuthError as err:
+            if self.config_entry.data.get(CONF_CORE_ENTRY_ID):
+                # Credentials belong to the core entry; it handles reauth.
+                raise UpdateFailed(
+                    translation_domain=DOMAIN, translation_key="invalid_auth_core"
+                ) from err
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN, translation_key="invalid_auth"
             ) from err
@@ -162,6 +170,7 @@ class StatusCoordinator(HomevoltExtraCoordinator[StatusSummary]):
 class HomevoltExtraData:
     """Runtime data stored in ConfigEntry.runtime_data."""
 
+    host: str
     client: HomevoltExtraClient
     logs: LogsCoordinator
     errors: ErrorsCoordinator
@@ -175,17 +184,77 @@ def _interval(entry: HomevoltExtraConfigEntry, key: str, default: int) -> timede
     return timedelta(minutes=int(entry.options.get(key, default)))
 
 
+@dataclass(frozen=True, slots=True)
+class Credentials:
+    """Where and how to reach the device."""
+
+    host: str
+    username: str
+    password: str | None
+
+
+@callback
+def async_get_core_entry(
+    hass: HomeAssistant, entry: HomevoltExtraConfigEntry
+) -> ConfigEntry | None:
+    """Return the linked core Homevolt entry, if this entry uses one."""
+    if not (core_id := entry.data.get(CONF_CORE_ENTRY_ID)):
+        return None
+    core = hass.config_entries.async_get_entry(core_id)
+    return core if core is not None and core.domain == CORE_DOMAIN else None
+
+
+def credentials_from_core(core: ConfigEntry) -> Credentials:
+    """Read host and password from a core Homevolt entry."""
+    return Credentials(
+        host=normalize_host(str(core.data[CONF_HOST])),
+        username=DEFAULT_USERNAME,
+        password=core.data.get(CONF_PASSWORD) or None,
+    )
+
+
+@callback
+def async_resolve_credentials(
+    hass: HomeAssistant, entry: HomevoltExtraConfigEntry
+) -> Credentials:
+    """Return credentials from the linked core entry or from this entry."""
+    if entry.data.get(CONF_CORE_ENTRY_ID):
+        if (core := async_get_core_entry(hass, entry)) is None:
+            raise ConfigEntryError(
+                translation_domain=DOMAIN, translation_key="core_entry_missing"
+            )
+        return credentials_from_core(core)
+    return Credentials(
+        host=entry.data[CONF_HOST],
+        username=entry.data.get(CONF_USERNAME, DEFAULT_USERNAME),
+        password=entry.data.get(CONF_PASSWORD) or None,
+    )
+
+
+@callback
+def async_reload_on_core_update(
+    hass: HomeAssistant, entry: HomevoltExtraConfigEntry
+) -> None:
+    """Reload this entry when the linked core entry changes (new password, IP)."""
+    if (core := async_get_core_entry(hass, entry)) is None:
+        return
+
+    async def _core_updated(hass: HomeAssistant, _: ConfigEntry) -> None:
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+
+    entry.async_on_unload(core.add_update_listener(_core_updated))
+
+
 async def async_create_runtime_data(
     hass: HomeAssistant, entry: HomevoltExtraConfigEntry
 ) -> HomevoltExtraData:
     """Create the client and coordinators and run the first refresh."""
+    creds = async_resolve_credentials(hass, entry)
     client = HomevoltExtraClient(
-        async_get_clientsession(hass),
-        entry.data[CONF_HOST],
-        entry.data.get(CONF_USERNAME, DEFAULT_USERNAME),
-        entry.data.get(CONF_PASSWORD) or None,
+        async_get_clientsession(hass), creds.host, creds.username, creds.password
     )
     data = HomevoltExtraData(
+        host=creds.host,
         client=client,
         logs=LogsCoordinator(
             hass,

@@ -1,0 +1,209 @@
+"""Config flow, setup and service tests against a real Home Assistant core."""
+
+from __future__ import annotations
+
+from unittest.mock import AsyncMock
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.homevolt_extra.api import (
+    HomevoltExtraAuthError,
+    HomevoltExtraConnectionError,
+)
+from custom_components.homevolt_extra.const import CONF_CORE_ENTRY_ID, DOMAIN
+from homeassistant import config_entries
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import ServiceValidationError
+
+from .conftest import HOST
+
+
+async def _setup(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=HOST,
+        data={CONF_HOST: HOST, CONF_USERNAME: "admin", CONF_PASSWORD: "test"},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_user_flow_creates_entry(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """Manual setup creates an entry with a normalised host."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.FORM
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_HOST: f"http://{HOST}/", CONF_USERNAME: "admin", CONF_PASSWORD: "test"},
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_HOST] == HOST
+
+
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        (HomevoltExtraAuthError("401"), "invalid_auth"),
+        (HomevoltExtraConnectionError("down"), "cannot_connect"),
+    ],
+)
+async def test_user_flow_errors(
+    hass: HomeAssistant, mock_api: AsyncMock, error: Exception, key: str
+) -> None:
+    """Auth and connection errors are shown in the form."""
+    mock_api.side_effect = error
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_HOST: HOST, CONF_USERNAME: "admin"}
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": key}
+
+
+def _core_entry(hass: HomeAssistant) -> MockConfigEntry:
+    core = MockConfigEntry(
+        domain="homevolt",
+        title="Homevolt",
+        unique_id="core-unique",
+        data={CONF_HOST: HOST, CONF_PASSWORD: "core-pass"},
+    )
+    core.add_to_hass(hass)
+    return core
+
+
+async def test_link_flow_uses_core_entry(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """Linking stores only the core entry id."""
+    core = _core_entry(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    assert result["type"] is FlowResultType.MENU
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "link"}
+    )
+    assert result["step_id"] == "link"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CORE_ENTRY_ID: core.entry_id}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"] == {CONF_CORE_ENTRY_ID: core.entry_id}
+    assert result["result"].unique_id == HOST
+
+
+async def test_linked_entry_sets_up(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """A linked entry reads host and password from the core entry."""
+    core = _core_entry(hass)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=HOST, data={CONF_CORE_ENTRY_ID: core.entry_id}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+    assert entry.runtime_data.host == HOST
+
+
+async def test_linked_entry_missing_core(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """A missing core entry gives a setup error."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=HOST, data={CONF_CORE_ENTRY_ID: "missing"}
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+
+
+async def test_reconfigure_to_link(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """Reconfigure switches a manual entry to a linked one."""
+    entry = await _setup(hass)
+    core = _core_entry(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.MENU
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "link"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_CORE_ENTRY_ID: core.entry_id}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data == {CONF_CORE_ENTRY_ID: core.entry_id}
+
+
+async def test_setup_creates_entities(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """Setup creates entities with values from the API."""
+    entry = await _setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+
+    assert hass.states.get("sensor.homevolt_extra_active_errors").state == "1"
+    assert hass.states.get("binary_sensor.homevolt_extra_problem").state == "on"
+    assert hass.states.get("sensor.homevolt_extra_pulse_grid_battery").state == "3.05"
+    assert hass.states.get("sensor.homevolt_extra_pulse_solar_battery").state == "2.9"
+    assert hass.states.get("sensor.homevolt_extra_log_errors").state == "1"
+    assert hass.states.get("sensor.homevolt_extra_scheduled_mode").state == (
+        "inverter_charge"
+    )
+    power = hass.states.get("sensor.homevolt_extra_scheduled_power")
+    assert float(power.state) == 6000
+
+    schedule = hass.states.get("sensor.homevolt_extra_schedule")
+    assert schedule.state == "2"
+    assert schedule.attributes["schedule"][1]["signed_setpoint"] == -3000
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_auth_error_starts_reauth(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """HTTP 401 at setup starts a reauth flow."""
+    mock_api.side_effect = HomevoltExtraAuthError("401")
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=HOST, data={CONF_HOST: HOST, CONF_USERNAME: "admin"}
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_ERROR
+    flows = hass.config_entries.flow.async_progress()
+    assert any(flow["context"]["source"] == "reauth" for flow in flows)
+
+
+async def test_console_command(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """The console service returns output and blocks reset."""
+    entry = await _setup(hass)
+    response = await hass.services.async_call(
+        DOMAIN,
+        "console_command",
+        {"config_entry_id": entry.entry_id, "command": "sched_list"},
+        blocking=True,
+        return_response=True,
+    )
+    assert response == {"output": "executed successfully"}
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "console_command",
+            {"config_entry_id": entry.entry_id, "command": "reset"},
+            blocking=True,
+        )
