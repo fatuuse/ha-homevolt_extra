@@ -1,7 +1,17 @@
 {
   "config": {
     "step": {
-      "user": {
+      "reauth_confirm": {
+        "title": "Uppdatera lösenord",
+        "description": "Homevolt nekade lösenordet.",
+        "data": {
+          "password": "Lösenord"
+        },
+        "data_description": {
+          "password": "Lämna tomt om inget lösenord är satt på enheten."
+        }
+      },
+      "manual": {
         "title": "Homevolt Extra",
         "description": "Läser loggar, fel, schema och status från Homevolts lokala API. Det lokala API:t måste vara aktiverat på enheten.",
         "data": {
@@ -15,14 +25,27 @@
           "password": "Lämna tomt om inget lösenord är satt på enheten."
         }
       },
-      "reauth_confirm": {
-        "title": "Uppdatera lösenord",
-        "description": "Homevolt nekade lösenordet.",
+      "user": {
+        "title": "Homevolt Extra",
+        "description": "Hämta IP och lösenord från den inbyggda Homevolt-integrationen, eller ange dem själv.",
+        "menu_options": {
+          "link": "Använd inbyggda Homevolt-integrationen",
+          "manual": "Ange IP och lösenord"
+        }
+      },
+      "reconfigure": {
+        "title": "Homevolt Extra",
+        "description": "Hämta IP och lösenord från den inbyggda Homevolt-integrationen, eller ange dem själv.",
+        "menu_options": {
+          "link": "Använd inbyggda Homevolt-integrationen",
+          "manual": "Ange IP och lösenord"
+        }
+      },
+      "link": {
+        "title": "Homevolt",
+        "description": "IP och lösenord följer den inbyggda integrationen. Ändras de där laddas Homevolt Extra om.",
         "data": {
-          "password": "Lösenord"
-        },
-        "data_description": {
-          "password": "Lämna tomt om inget lösenord är satt på enheten."
+          "core_entry_id": "Homevolt-post"
         }
       }
     },
@@ -31,11 +54,14 @@
       "invalid_auth": "Fel användarnamn eller lösenord.",
       "invalid_host": "Ogiltig värd.",
       "unexpected_response": "Enheten svarade med ett oväntat svar.",
-      "unknown": "Oväntat fel."
+      "unknown": "Oväntat fel.",
+      "core_entry_missing": "Homevolt-posten hittades inte."
     },
     "abort": {
       "already_configured": "Enheten är redan konfigurerad.",
-      "reauth_successful": "Lösenordet uppdaterades."
+      "reauth_successful": "Lösenordet uppdaterades.",
+      "reconfigure_successful": "Inställningarna uppdaterades.",
+      "wrong_device": "Det är en annan Homevolt-enhet än den som är konfigurerad."
     }
   },
   "options": {
@@ -147,6 +173,12 @@
     },
     "command_not_allowed": {
       "message": "Kommandot är tomt eller inte tillåtet."
+    },
+    "invalid_auth_core": {
+      "message": "Homevolt nekade lösenordet. Uppdatera det i den inbyggda Homevolt-integrationen."
+    },
+    "core_entry_missing": {
+      "message": "Den kopplade Homevolt-posten finns inte längre. Konfigurera om Homevolt Extra."
     }
   },
   "services": {
