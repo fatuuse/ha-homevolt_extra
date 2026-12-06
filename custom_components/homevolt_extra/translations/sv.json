@@ -1,1 +1,168 @@
-
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Homevolt Extra",
+        "description": "Läser loggar, fel, schema och status från Homevolts lokala API. Det lokala API:t måste vara aktiverat på enheten.",
+        "data": {
+          "host": "Värd",
+          "username": "Användarnamn",
+          "password": "Lösenord"
+        },
+        "data_description": {
+          "host": "IP-adress eller värdnamn för Homevolt.",
+          "username": "Oftast admin.",
+          "password": "Lämna tomt om inget lösenord är satt på enheten."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Uppdatera lösenord",
+        "description": "Homevolt nekade lösenordet.",
+        "data": {
+          "password": "Lösenord"
+        },
+        "data_description": {
+          "password": "Lämna tomt om inget lösenord är satt på enheten."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Kunde inte ansluta till enheten.",
+      "invalid_auth": "Fel användarnamn eller lösenord.",
+      "invalid_host": "Ogiltig värd.",
+      "unexpected_response": "Enheten svarade med ett oväntat svar.",
+      "unknown": "Oväntat fel."
+    },
+    "abort": {
+      "already_configured": "Enheten är redan konfigurerad.",
+      "reauth_successful": "Lösenordet uppdaterades."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Inställningar för Homevolt Extra",
+        "data": {
+          "logs_interval": "Uppdatering loggar (minuter)",
+          "errors_interval": "Uppdatering fel (minuter)",
+          "schedule_interval": "Uppdatering schema (minuter)",
+          "status_interval": "Uppdatering status (minuter)",
+          "ignore_exact": "Ignorera fel med exakt detta meddelande",
+          "ignore_contains": "Ignorera fel som innehåller",
+          "linked_device": "Koppla till Homevolt-enhet"
+        },
+        "data_description": {
+          "ignore_exact": "Meddelanden som är brus, exakt matchning.",
+          "ignore_contains": "Textdelar som gör ett meddelande till brus. Mellanslag i början och slutet räknas.",
+          "linked_device": "Enhet från den inbyggda Homevolt-integrationen. Lämna tomt för att välja automatiskt utifrån värden."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "logs": {
+        "name": "Loggar"
+      },
+      "log_errors": {
+        "name": "Loggfel"
+      },
+      "log_warnings": {
+        "name": "Loggvarningar"
+      },
+      "active_errors": {
+        "name": "Aktiva fel"
+      },
+      "schedule": {
+        "name": "Schema"
+      },
+      "schedule_mode": {
+        "name": "Schemalagt läge",
+        "state": {
+          "idle": "Vila",
+          "inverter_charge": "Växelriktarladdning",
+          "inverter_discharge": "Växelriktarurladdning",
+          "grid_charge": "Nätladdning",
+          "grid_discharge": "Nätutladdning",
+          "grid_charge_discharge": "Nätladdning/urladdning",
+          "frequency_reserve": "Frekvensreserv",
+          "solar_charge": "Solladdning",
+          "solar_charge_discharge": "Solladdning/urladdning",
+          "full_solar_export": "Full solexport",
+          "unknown": "Okänt"
+        }
+      },
+      "schedule_setpoint": {
+        "name": "Schemalagd effekt"
+      },
+      "schedule_next_start": {
+        "name": "Nästa schemastart"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi-signal"
+      },
+      "firmware_esp": {
+        "name": "ESP-firmware"
+      },
+      "firmware_efr": {
+        "name": "EFR-firmware"
+      },
+      "pulse_grid_battery_voltage": {
+        "name": "Pulse nät batteri"
+      },
+      "pulse_solar_battery_voltage": {
+        "name": "Pulse solcell batteri"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      },
+      "mqtt_connected": {
+        "name": "MQTT"
+      },
+      "wifi_connected": {
+        "name": "Wi-Fi"
+      },
+      "ota_update_running": {
+        "name": "Firmwareuppdatering pågår"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Kunde inte hämta {endpoint} från Homevolt."
+    },
+    "invalid_auth": {
+      "message": "Fel användarnamn eller lösenord."
+    },
+    "unexpected_response": {
+      "message": "Oväntat svar från {endpoint}."
+    },
+    "entry_not_found": {
+      "message": "Posten för Homevolt Extra hittades inte."
+    },
+    "entry_not_loaded": {
+      "message": "Posten för Homevolt Extra är inte laddad."
+    },
+    "command_not_allowed": {
+      "message": "Kommandot är tomt eller inte tillåtet."
+    }
+  },
+  "services": {
+    "console_command": {
+      "name": "Konsolkommando",
+      "description": "Kör ett konsolkommando på Homevolt och returnerar textsvaret. Fabriksåterställning är blockerad.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Enhet",
+          "description": "Posten för Homevolt Extra som ska användas."
+        },
+        "command": {
+          "name": "Kommando",
+          "description": "Till exempel status, sched_list eller sched_clear."
+        }
+      }
+    }
+  }
+}
