@@ -1,0 +1,60 @@
+"""Link Homevolt Extra entities to the device of the core Homevolt integration."""
+
+from __future__ import annotations
+
+from homeassistant.const import CONF_HOST
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import device_registry as dr
+
+from .const import CONF_LINKED_DEVICE, CORE_DOMAIN, DOMAIN
+from .coordinator import HomevoltExtraConfigEntry
+from .summaries import normalize_host, pick_root_device
+
+type Identifiers = set[tuple[str, str]]
+
+
+def _core_identifiers(device: dr.DeviceEntry) -> Identifiers:
+    return {ident for ident in device.identifiers if ident[0] == CORE_DOMAIN}
+
+
+def _same_host(a: object, b: str) -> bool:
+    if not isinstance(a, str):
+        return False
+    try:
+        return normalize_host(a).lower() == normalize_host(b).lower()
+    except ValueError:
+        return False
+
+
+@callback
+def async_resolve_linked_identifiers(
+    hass: HomeAssistant, entry: HomevoltExtraConfigEntry
+) -> Identifiers | None:
+    """Return identifiers of the core Homevolt device to attach to, if any."""
+    dev_reg = dr.async_get(hass)
+
+    if (device_id := entry.options.get(CONF_LINKED_DEVICE)) and (
+        device := dev_reg.async_get(device_id)
+    ):
+        return _core_identifiers(device) or None
+
+    for core_entry in hass.config_entries.async_entries(CORE_DOMAIN):
+        if not _same_host(core_entry.data.get(CONF_HOST), entry.data[CONF_HOST]):
+            continue
+        devices = dr.async_entries_for_config_entry(dev_reg, core_entry.entry_id)
+        root = pick_root_device((d.id, d.via_device_id) for d in devices)
+        if root and (device := dev_reg.async_get(root)):
+            return _core_identifiers(device) or None
+    return None
+
+
+@callback
+def async_remove_own_device_if_unused(
+    hass: HomeAssistant, entry: HomevoltExtraConfigEntry
+) -> None:
+    """Remove the standalone device once entities have moved to the core device."""
+    if entry.runtime_data.linked_identifiers is None:
+        return
+    dev_reg = dr.async_get(hass)
+    if device := dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)}):
+        dev_reg.async_update_device(device.id, remove_config_entry_id=entry.entry_id)

@@ -1,0 +1,168 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Homevolt Extra",
+        "description": "Reads logs, errors, schedule and status from the Homevolt local API. The local API must be enabled on the device.",
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
+          "host": "IP address or host name of the Homevolt.",
+          "username": "Usually admin.",
+          "password": "Leave empty if no password is set on the device."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Update password",
+        "description": "The Homevolt rejected the password.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "Leave empty if no password is set on the device."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the device.",
+      "invalid_auth": "Invalid username or password.",
+      "invalid_host": "Invalid host.",
+      "unexpected_response": "The device answered with an unexpected response.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This device is already configured.",
+      "reauth_successful": "The password was updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Homevolt Extra options",
+        "data": {
+          "logs_interval": "Logs refresh (minutes)",
+          "errors_interval": "Errors refresh (minutes)",
+          "schedule_interval": "Schedule refresh (minutes)",
+          "status_interval": "Status refresh (minutes)",
+          "ignore_exact": "Ignore errors with exactly this message",
+          "ignore_contains": "Ignore errors containing",
+          "linked_device": "Link to Homevolt device"
+        },
+        "data_description": {
+          "ignore_exact": "Messages that are noise, matched exactly.",
+          "ignore_contains": "Text parts that mark a message as noise. Leading and trailing spaces count.",
+          "linked_device": "Device from the built-in Homevolt integration. Leave empty to pick it automatically from the host."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "logs": {
+        "name": "Logs"
+      },
+      "log_errors": {
+        "name": "Log errors"
+      },
+      "log_warnings": {
+        "name": "Log warnings"
+      },
+      "active_errors": {
+        "name": "Active errors"
+      },
+      "schedule": {
+        "name": "Schedule"
+      },
+      "schedule_mode": {
+        "name": "Scheduled mode",
+        "state": {
+          "idle": "Idle",
+          "inverter_charge": "Inverter charge",
+          "inverter_discharge": "Inverter discharge",
+          "grid_charge": "Grid charge",
+          "grid_discharge": "Grid discharge",
+          "grid_charge_discharge": "Grid charge/discharge",
+          "frequency_reserve": "Frequency reserve",
+          "solar_charge": "Solar charge",
+          "solar_charge_discharge": "Solar charge/discharge",
+          "full_solar_export": "Full solar export",
+          "unknown": "Unknown"
+        }
+      },
+      "schedule_setpoint": {
+        "name": "Scheduled power"
+      },
+      "schedule_next_start": {
+        "name": "Next schedule start"
+      },
+      "wifi_rssi": {
+        "name": "Wi-Fi signal"
+      },
+      "firmware_esp": {
+        "name": "ESP firmware"
+      },
+      "firmware_efr": {
+        "name": "EFR firmware"
+      },
+      "pulse_grid_battery_voltage": {
+        "name": "Pulse grid battery"
+      },
+      "pulse_solar_battery_voltage": {
+        "name": "Pulse solar battery"
+      }
+    },
+    "binary_sensor": {
+      "problem": {
+        "name": "Problem"
+      },
+      "mqtt_connected": {
+        "name": "MQTT"
+      },
+      "wifi_connected": {
+        "name": "Wi-Fi"
+      },
+      "ota_update_running": {
+        "name": "Firmware update running"
+      }
+    }
+  },
+  "exceptions": {
+    "cannot_connect": {
+      "message": "Could not fetch {endpoint} from the Homevolt."
+    },
+    "invalid_auth": {
+      "message": "Invalid username or password."
+    },
+    "unexpected_response": {
+      "message": "Unexpected response from {endpoint}."
+    },
+    "entry_not_found": {
+      "message": "The Homevolt Extra entry was not found."
+    },
+    "entry_not_loaded": {
+      "message": "The Homevolt Extra entry is not loaded."
+    },
+    "command_not_allowed": {
+      "message": "The command is empty or not allowed."
+    }
+  },
+  "services": {
+    "console_command": {
+      "name": "Console command",
+      "description": "Runs a console command on the Homevolt and returns the text output. Factory reset is blocked.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Device",
+          "description": "The Homevolt Extra entry to use."
+        },
+        "command": {
+          "name": "Command",
+          "description": "For example status, sched_list or sched_clear."
+        }
+      }
+    }
+  }
+}

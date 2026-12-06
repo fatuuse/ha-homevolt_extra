@@ -1,0 +1,12 @@
+console_command:
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: homevolt_extra
+    command:
+      required: true
+      example: sched_list
+      selector:
+        text:

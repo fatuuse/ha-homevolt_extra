@@ -1,0 +1,49 @@
+{
+  "entity": {
+    "sensor": {
+      "logs": {
+        "default": "mdi:text"
+      },
+      "log_errors": {
+        "default": "mdi:alert-circle-outline"
+      },
+      "log_warnings": {
+        "default": "mdi:alert-outline"
+      },
+      "active_errors": {
+        "default": "mdi:battery-alert-variant-outline"
+      },
+      "schedule": {
+        "default": "mdi:calendar-clock"
+      },
+      "schedule_mode": {
+        "default": "mdi:battery-sync"
+      },
+      "schedule_next_start": {
+        "default": "mdi:clock-start"
+      },
+      "firmware_esp": {
+        "default": "mdi:chip"
+      },
+      "firmware_efr": {
+        "default": "mdi:chip"
+      },
+      "pulse_grid_battery_voltage": {
+        "default": "mdi:battery"
+      },
+      "pulse_solar_battery_voltage": {
+        "default": "mdi:battery"
+      }
+    },
+    "binary_sensor": {
+      "ota_update_running": {
+        "default": "mdi:update"
+      }
+    }
+  },
+  "services": {
+    "console_command": {
+      "service": "mdi:console"
+    }
+  }
+}
