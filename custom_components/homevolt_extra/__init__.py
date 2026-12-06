@@ -7,7 +7,11 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .const import DOMAIN, PLATFORMS
-from .coordinator import HomevoltExtraConfigEntry, async_create_runtime_data
+from .coordinator import (
+    HomevoltExtraConfigEntry,
+    async_create_runtime_data,
+    async_reload_on_core_update,
+)
 from .device import async_remove_own_device_if_unused, async_resolve_linked_identifiers
 from .services import async_setup_services
 
@@ -30,6 +34,7 @@ async def async_setup_entry(
     )
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     async_remove_own_device_if_unused(hass, entry)
+    async_reload_on_core_update(hass, entry)
     return True
 
 

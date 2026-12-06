@@ -1,7 +1,17 @@
 {
   "config": {
     "step": {
-      "user": {
+      "reauth_confirm": {
+        "title": "Update password",
+        "description": "The Homevolt rejected the password.",
+        "data": {
+          "password": "Password"
+        },
+        "data_description": {
+          "password": "Leave empty if no password is set on the device."
+        }
+      },
+      "manual": {
         "title": "Homevolt Extra",
         "description": "Reads logs, errors, schedule and status from the Homevolt local API. The local API must be enabled on the device.",
         "data": {
@@ -15,14 +25,27 @@
           "password": "Leave empty if no password is set on the device."
         }
       },
-      "reauth_confirm": {
-        "title": "Update password",
-        "description": "The Homevolt rejected the password.",
+      "user": {
+        "title": "Homevolt Extra",
+        "description": "Reuse host and password from the built-in Homevolt integration, or enter them yourself.",
+        "menu_options": {
+          "link": "Use the built-in Homevolt integration",
+          "manual": "Enter host and password"
+        }
+      },
+      "reconfigure": {
+        "title": "Homevolt Extra",
+        "description": "Reuse host and password from the built-in Homevolt integration, or enter them yourself.",
+        "menu_options": {
+          "link": "Use the built-in Homevolt integration",
+          "manual": "Enter host and password"
+        }
+      },
+      "link": {
+        "title": "Homevolt",
+        "description": "Host and password follow the built-in integration. Homevolt Extra reloads when they change there.",
         "data": {
-          "password": "Password"
-        },
-        "data_description": {
-          "password": "Leave empty if no password is set on the device."
+          "core_entry_id": "Homevolt entry"
         }
       }
     },
@@ -31,11 +54,14 @@
       "invalid_auth": "Invalid username or password.",
       "invalid_host": "Invalid host.",
       "unexpected_response": "The device answered with an unexpected response.",
-      "unknown": "Unexpected error."
+      "unknown": "Unexpected error.",
+      "core_entry_missing": "The Homevolt entry was not found."
     },
     "abort": {
       "already_configured": "This device is already configured.",
-      "reauth_successful": "The password was updated."
+      "reauth_successful": "The password was updated.",
+      "reconfigure_successful": "The settings were updated.",
+      "wrong_device": "This is a different Homevolt device than the configured one."
     }
   },
   "options": {
@@ -147,6 +173,12 @@
     },
     "command_not_allowed": {
       "message": "The command is empty or not allowed."
+    },
+    "invalid_auth_core": {
+      "message": "The Homevolt rejected the password. Update it in the built-in Homevolt integration."
+    },
+    "core_entry_missing": {
+      "message": "The linked Homevolt entry no longer exists. Reconfigure Homevolt Extra."
     }
   },
   "services": {

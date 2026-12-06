@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from homeassistant.const import CONF_HOST
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.entity import EntityDescription
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
@@ -33,5 +32,5 @@ class HomevoltExtraEntity[T](CoordinatorEntity[HomevoltExtraCoordinator[T]]):
             name="Homevolt Extra",
             manufacturer="Tibber",
             model="Homevolt",
-            configuration_url=f"http://{entry.data[CONF_HOST]}",
+            configuration_url=f"http://{entry.runtime_data.host}",
         )
