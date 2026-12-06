@@ -37,6 +37,7 @@ async def _setup(hass: HomeAssistant) -> MockConfigEntry:
 async def test_user_flow_creates_entry(
     hass: HomeAssistant, mock_api: AsyncMock
 ) -> None:
+    """Manual setup creates an entry with a normalised host."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -60,6 +61,7 @@ async def test_user_flow_creates_entry(
 async def test_user_flow_errors(
     hass: HomeAssistant, mock_api: AsyncMock, error: Exception, key: str
 ) -> None:
+    """Auth and connection errors are shown in the form."""
     mock_api.side_effect = error
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -85,6 +87,7 @@ def _core_entry(hass: HomeAssistant) -> MockConfigEntry:
 async def test_link_flow_uses_core_entry(
     hass: HomeAssistant, mock_api: AsyncMock
 ) -> None:
+    """Linking stores only the core entry id."""
     core = _core_entry(hass)
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
@@ -105,6 +108,7 @@ async def test_link_flow_uses_core_entry(
 
 
 async def test_linked_entry_sets_up(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """A linked entry reads host and password from the core entry."""
     core = _core_entry(hass)
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=HOST, data={CONF_CORE_ENTRY_ID: core.entry_id}
@@ -119,6 +123,7 @@ async def test_linked_entry_sets_up(hass: HomeAssistant, mock_api: AsyncMock) ->
 async def test_linked_entry_missing_core(
     hass: HomeAssistant, mock_api: AsyncMock
 ) -> None:
+    """A missing core entry gives a setup error."""
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=HOST, data={CONF_CORE_ENTRY_ID: "missing"}
     )
@@ -128,6 +133,7 @@ async def test_linked_entry_missing_core(
 
 
 async def test_reconfigure_to_link(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """Reconfigure switches a manual entry to a linked one."""
     entry = await _setup(hass)
     core = _core_entry(hass)
     result = await entry.start_reconfigure_flow(hass)
@@ -144,6 +150,7 @@ async def test_reconfigure_to_link(hass: HomeAssistant, mock_api: AsyncMock) -> 
 
 
 async def test_setup_creates_entities(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """Setup creates entities with values from the API."""
     entry = await _setup(hass)
     assert entry.state is ConfigEntryState.LOADED
 
@@ -169,6 +176,7 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api: AsyncMock) 
 async def test_auth_error_starts_reauth(
     hass: HomeAssistant, mock_api: AsyncMock
 ) -> None:
+    """HTTP 401 at setup starts a reauth flow."""
     mock_api.side_effect = HomevoltExtraAuthError("401")
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=HOST, data={CONF_HOST: HOST, CONF_USERNAME: "admin"}
@@ -181,6 +189,7 @@ async def test_auth_error_starts_reauth(
 
 
 async def test_console_command(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """The console service returns output and blocks reset."""
     entry = await _setup(hass)
     response = await hass.services.async_call(
         DOMAIN,
