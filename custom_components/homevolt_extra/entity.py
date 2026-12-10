@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+
+from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
-from homeassistant.helpers.entity import EntityDescription
+from homeassistant.helpers.entity import Entity, EntityDescription
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
-from .coordinator import HomevoltExtraCoordinator
+from .coordinator import HomevoltExtraConfigEntry, HomevoltExtraCoordinator
+from .summaries import Node, NodeFunction, NodesSummary
 
 
 class HomevoltExtraEntity[T](CoordinatorEntity[HomevoltExtraCoordinator[T]]):
@@ -34,3 +40,72 @@ class HomevoltExtraEntity[T](CoordinatorEntity[HomevoltExtraCoordinator[T]]):
             model="Homevolt",
             configuration_url=f"http://{entry.runtime_data.host}",
         )
+
+
+def node_description[D: EntityDescription](description: D, node: Node) -> D:
+    """Return a per-node copy of a description.
+
+    Grid and solar nodes get fixed keys, so their unique ids stay the same
+    if the node is replaced. Other nodes are keyed by EUI.
+    """
+    if node.function is NodeFunction.OTHER:
+        return replace(
+            description,
+            key=f"node_{node.key}_{description.key}",
+            translation_key=f"node_{description.key}",
+        )
+    name = f"pulse_{node.function}_{description.key}"
+    return replace(description, key=name, translation_key=name)
+
+
+class HomevoltExtraNodeEntity(HomevoltExtraEntity[NodesSummary]):
+    """Entity for one sensor node."""
+
+    def __init__(
+        self,
+        coordinator: HomevoltExtraCoordinator[NodesSummary],
+        description: EntityDescription,
+        node: Node,
+    ) -> None:
+        """Initialise the node entity."""
+        self._node_key = node.key
+        super().__init__(coordinator, node_description(description, node))
+        if node.function is NodeFunction.OTHER:
+            self._attr_translation_placeholders = {"node": str(node.node_id)}
+
+    @property
+    def available(self) -> bool:
+        """Return False when the node is no longer reported."""
+        return super().available and self._node_key in self.coordinator.data.nodes
+
+    def _node(self) -> Node | None:
+        return self.coordinator.data.nodes.get(self._node_key)
+
+
+@callback
+def async_setup_node_entities[D: EntityDescription](
+    entry: HomevoltExtraConfigEntry,
+    descriptions: Sequence[D],
+    has_value: Callable[[D, Node], bool],
+    factory: Callable[[D, Node], Entity],
+    async_add_entities: AddConfigEntryEntitiesCallback,
+) -> None:
+    """Add node entities now and when new nodes show up."""
+    coordinator = entry.runtime_data.nodes
+    known: set[str] = set()
+
+    @callback
+    def _add_new() -> None:
+        new: list[Entity] = []
+        for node in coordinator.data.nodes.values():
+            for description in descriptions:
+                marker = f"{node.key}:{description.key}"
+                if marker in known or not has_value(description, node):
+                    continue
+                known.add(marker)
+                new.append(factory(description, node))
+        if new:
+            async_add_entities(new)
+
+    _add_new()
+    entry.async_on_unload(coordinator.async_add_listener(_add_new))

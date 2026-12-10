@@ -33,13 +33,27 @@ async def async_get_config_entry_diagnostics(
             "last_update_success": data.errors.last_update_success,
             "reported": data.errors.data.reported,
             "active": len(data.errors.data.active),
-            "pulse_voltages": dict(data.errors.data.pulse_voltages),
         },
         "schedule": {
             "last_update_success": data.schedule.last_update_success,
             "local_mode": data.schedule.data.local_mode,
             "entries": [e.as_dict() for e in data.schedule.data.entries],
         },
+        "nodes": [
+            {
+                "key": key if node.function != "other" else "other",
+                "function": node.function,
+                "model": node.model,
+                "version": node.version,
+                "available": node.available,
+                "last_seen_ms": node.last_seen_ms,
+                "has_metrics": node.metrics is not None,
+                "battery_voltage": node.metrics.battery_voltage
+                if node.metrics
+                else None,
+            }
+            for key, node in data.nodes.data.nodes.items()
+        ],
         "status": {
             "last_update_success": data.status.last_update_success,
             "firmware_esp": status.firmware_esp,

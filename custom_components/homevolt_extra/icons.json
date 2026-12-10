@@ -33,6 +33,21 @@
       },
       "pulse_solar_battery_voltage": {
         "default": "mdi:battery"
+      },
+      "node_battery_voltage": {
+        "default": "mdi:battery"
+      },
+      "pulse_grid_packet_delivery_rate": {
+        "default": "mdi:access-point-network"
+      },
+      "pulse_solar_packet_delivery_rate": {
+        "default": "mdi:access-point-network"
+      },
+      "node_packet_delivery_rate": {
+        "default": "mdi:access-point-network"
+      },
+      "modem": {
+        "default": "mdi:signal-cellular-3"
       }
     },
     "binary_sensor": {
@@ -44,6 +59,18 @@
   "services": {
     "console_command": {
       "service": "mdi:console"
+    },
+    "add_schedule": {
+      "service": "mdi:calendar-plus"
+    },
+    "set_schedule": {
+      "service": "mdi:battery-sync"
+    },
+    "delete_schedule": {
+      "service": "mdi:calendar-remove"
+    },
+    "clear_schedule": {
+      "service": "mdi:calendar-blank"
     }
   }
 }

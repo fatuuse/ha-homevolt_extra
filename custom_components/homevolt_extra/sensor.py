@@ -13,22 +13,30 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import (
+    PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     UnitOfElectricPotential,
     UnitOfPower,
+    UnitOfTemperature,
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
 from .coordinator import HomevoltExtraConfigEntry, HomevoltExtraCoordinator
-from .entity import HomevoltExtraEntity
+from .entity import (
+    HomevoltExtraEntity,
+    HomevoltExtraNodeEntity,
+    async_setup_node_entities,
+)
 from .summaries import (
     SCHEDULE_MODES,
     UNKNOWN_MODE,
     ErrorSummary,
     LogSummary,
+    Node,
+    NodesSummary,
     ScheduleSummary,
     StatusSummary,
 )
@@ -105,24 +113,6 @@ ERROR_SENSORS: tuple[HomevoltExtraSensorDescription[ErrorSummary], ...] = (
         value_fn=lambda data: len(data.active),
         attr_fn=_error_attributes,
     ),
-    HomevoltExtraSensorDescription(
-        key="pulse_grid_battery_voltage",
-        translation_key="pulse_grid_battery_voltage",
-        device_class=SensorDeviceClass.VOLTAGE,
-        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
-        value_fn=lambda data: data.pulse_voltages.get("grid"),
-    ),
-    HomevoltExtraSensorDescription(
-        key="pulse_solar_battery_voltage",
-        translation_key="pulse_solar_battery_voltage",
-        device_class=SensorDeviceClass.VOLTAGE,
-        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
-        state_class=SensorStateClass.MEASUREMENT,
-        suggested_display_precision=2,
-        value_fn=lambda data: data.pulse_voltages.get("solar"),
-    ),
 )
 
 SCHEDULE_SENSORS: tuple[HomevoltExtraSensorDescription[ScheduleSummary], ...] = (
@@ -155,7 +145,82 @@ SCHEDULE_SENSORS: tuple[HomevoltExtraSensorDescription[ScheduleSummary], ...] = 
     ),
 )
 
+
+def _node_signal(node: Node) -> StateType:
+    if node.metrics and node.metrics.avg_rssi is not None:
+        return node.metrics.avg_rssi
+    return node.rssi
+
+
+def _node_pdr(node: Node) -> StateType:
+    if node.metrics and node.metrics.packet_delivery_rate is not None:
+        return node.metrics.packet_delivery_rate
+    return node.pdr
+
+
+def _node_attributes(node: Node) -> Attributes:
+    return {
+        "node_id": node.node_id,
+        "model": node.model,
+        "firmware": node.version,
+        "usb_power": node.metrics.usb_power if node.metrics else None,
+    }
+
+
+NODE_SENSORS: tuple[HomevoltExtraSensorDescription[Node], ...] = (
+    HomevoltExtraSensorDescription(
+        key="battery_voltage",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        value_fn=lambda n: n.metrics.battery_voltage if n.metrics else None,
+        attr_fn=_node_attributes,
+    ),
+    HomevoltExtraSensorDescription(
+        key="temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda n: n.metrics.temperature if n.metrics else None,
+    ),
+    HomevoltExtraSensorDescription(
+        key="signal",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        suggested_display_precision=0,
+        value_fn=_node_signal,
+    ),
+    HomevoltExtraSensorDescription(
+        key="packet_delivery_rate",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=_node_pdr,
+    ),
+)
+
+
+def _modem_attributes(data: StatusSummary) -> Attributes:
+    return {
+        "imei": data.lte_imei,
+        "imsi": data.lte_imsi,
+        "cellid": data.lte_cell_id,
+        "band": data.lte_band,
+    }
+
+
 STATUS_SENSORS: tuple[HomevoltExtraSensorDescription[StatusSummary], ...] = (
+    HomevoltExtraSensorDescription(
+        key="modem",
+        translation_key="modem",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda data: data.lte_operator,
+        attr_fn=_modem_attributes,
+    ),
     HomevoltExtraSensorDescription(
         key="wifi_rssi",
         translation_key="wifi_rssi",
@@ -185,7 +250,10 @@ class HomevoltExtraSensor[T](HomevoltExtraEntity[T], SensorEntity):
 
     entity_description: HomevoltExtraSensorDescription[T]
     # Large lists are useful in the UI and charts but not in the database.
-    _unrecorded_attributes = frozenset({"latest", "errors", "schedule", "summary"})
+    # Identifiers stay out of the database too.
+    _unrecorded_attributes = frozenset(
+        {"latest", "errors", "schedule", "summary", "imei", "imsi"}
+    )
 
     def __init__(
         self,
@@ -207,6 +275,33 @@ class HomevoltExtraSensor[T](HomevoltExtraEntity[T], SensorEntity):
         super()._handle_coordinator_update()
 
 
+class HomevoltExtraNodeSensor(HomevoltExtraNodeEntity, SensorEntity):
+    """Sensor for one value of one sensor node."""
+
+    entity_description: HomevoltExtraSensorDescription[Node]
+
+    def __init__(
+        self,
+        coordinator: HomevoltExtraCoordinator[NodesSummary],
+        description: HomevoltExtraSensorDescription[Node],
+        node: Node,
+    ) -> None:
+        """Initialise the sensor."""
+        super().__init__(coordinator, description, node)
+        self._update_from_data()
+
+    def _update_from_data(self) -> None:
+        node = self._node()
+        description = self.entity_description
+        self._attr_native_value = description.value_fn(node) if node else None
+        self._attr_extra_state_attributes = description.attr_fn(node) if node else {}
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_from_data()
+        super()._handle_coordinator_update()
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: HomevoltExtraConfigEntry,
@@ -221,3 +316,12 @@ async def async_setup_entry(
         *(HomevoltExtraSensor(data.status, d) for d in STATUS_SENSORS),
     ]
     async_add_entities(entities)
+    async_setup_node_entities(
+        entry,
+        NODE_SENSORS,
+        lambda description, node: description.value_fn(node) is not None,
+        lambda description, node: HomevoltExtraNodeSensor(
+            data.nodes, description, node
+        ),
+        async_add_entities,
+    )

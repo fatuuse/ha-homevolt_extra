@@ -10,3 +10,82 @@ console_command:
       example: sched_list
       selector:
         text:
+
+add_schedule:
+  fields:
+    config_entry_id: &entry
+      required: true
+      selector:
+        config_entry:
+          integration: homevolt_extra
+    mode: &mode
+      required: true
+      selector:
+        select:
+          translation_key: schedule_mode
+          options:
+            - idle
+            - inverter_charge
+            - inverter_discharge
+            - grid_charge
+            - grid_discharge
+            - grid_charge_discharge
+            - frequency_reserve
+            - solar_charge
+            - solar_charge_discharge
+            - full_solar_export
+    start:
+      required: true
+      selector:
+        datetime:
+    end:
+      required: true
+      selector:
+        datetime:
+    setpoint: &watts
+      selector:
+        number:
+          min: 0
+          max: 50000
+          step: 100
+          unit_of_measurement: W
+          mode: box
+    max_charge: *watts
+    max_discharge: *watts
+    min_soc: &percent
+      selector:
+        number:
+          min: 0
+          max: 100
+          unit_of_measurement: "%"
+          mode: box
+    max_soc: *percent
+    import_limit: *watts
+    export_limit: *watts
+
+set_schedule:
+  fields:
+    config_entry_id: *entry
+    mode: *mode
+    setpoint: *watts
+    max_charge: *watts
+    max_discharge: *watts
+    min_soc: *percent
+    max_soc: *percent
+    import_limit: *watts
+    export_limit: *watts
+
+delete_schedule:
+  fields:
+    config_entry_id: *entry
+    schedule_id:
+      required: true
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box
+
+clear_schedule:
+  fields:
+    config_entry_id: *entry

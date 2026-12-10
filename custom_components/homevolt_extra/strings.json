@@ -75,7 +75,8 @@
           "status_interval": "Status refresh (minutes)",
           "ignore_exact": "Ignore errors with exactly this message",
           "ignore_contains": "Ignore errors containing",
-          "linked_device": "Link to Homevolt device"
+          "linked_device": "Link to Homevolt device",
+          "nodes_interval": "Sensor nodes refresh (minutes)"
         },
         "data_description": {
           "ignore_exact": "Messages that are noise, matched exactly.",
@@ -138,6 +139,39 @@
       },
       "pulse_solar_battery_voltage": {
         "name": "Pulse solar battery"
+      },
+      "pulse_grid_temperature": {
+        "name": "Pulse grid temperature"
+      },
+      "pulse_grid_signal": {
+        "name": "Pulse grid signal"
+      },
+      "pulse_grid_packet_delivery_rate": {
+        "name": "Pulse grid packet delivery"
+      },
+      "pulse_solar_temperature": {
+        "name": "Pulse solar temperature"
+      },
+      "pulse_solar_signal": {
+        "name": "Pulse solar signal"
+      },
+      "pulse_solar_packet_delivery_rate": {
+        "name": "Pulse solar packet delivery"
+      },
+      "node_battery_voltage": {
+        "name": "Node {node} battery"
+      },
+      "node_temperature": {
+        "name": "Node {node} temperature"
+      },
+      "node_signal": {
+        "name": "Node {node} signal"
+      },
+      "node_packet_delivery_rate": {
+        "name": "Node {node} packet delivery"
+      },
+      "modem": {
+        "name": "Modem"
       }
     },
     "binary_sensor": {
@@ -152,6 +186,15 @@
       },
       "ota_update_running": {
         "name": "Firmware update running"
+      },
+      "pulse_grid_connected": {
+        "name": "Pulse grid connected"
+      },
+      "pulse_solar_connected": {
+        "name": "Pulse solar connected"
+      },
+      "node_connected": {
+        "name": "Node {node} connected"
       }
     }
   },
@@ -179,6 +222,12 @@
     },
     "core_entry_missing": {
       "message": "The linked Homevolt entry no longer exists. Reconfigure Homevolt Extra."
+    },
+    "command_failed": {
+      "message": "The Homevolt rejected the command: {output}"
+    },
+    "invalid_time_range": {
+      "message": "The end time must be after the start time."
     }
   },
   "services": {
@@ -194,6 +243,138 @@
           "name": "Command",
           "description": "For example status, sched_list or sched_clear."
         }
+      }
+    },
+    "add_schedule": {
+      "name": "Add schedule entry",
+      "description": "Adds a schedule entry (sched_add). Times use the Home Assistant time zone.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Device",
+          "description": "The Homevolt Extra entry."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Battery mode for the entry."
+        },
+        "start": {
+          "name": "Start",
+          "description": "When the entry starts."
+        },
+        "end": {
+          "name": "End",
+          "description": "When the entry ends."
+        },
+        "setpoint": {
+          "name": "Power setpoint",
+          "description": "Power setpoint in W."
+        },
+        "max_charge": {
+          "name": "Max charge power",
+          "description": "Maximum charge power in W."
+        },
+        "max_discharge": {
+          "name": "Max discharge power",
+          "description": "Maximum discharge power in W."
+        },
+        "min_soc": {
+          "name": "Min state of charge",
+          "description": "Minimum state of charge in %."
+        },
+        "max_soc": {
+          "name": "Max state of charge",
+          "description": "Maximum state of charge in %."
+        },
+        "import_limit": {
+          "name": "Import limit",
+          "description": "Maximum grid import in W."
+        },
+        "export_limit": {
+          "name": "Export limit",
+          "description": "Maximum grid export in W."
+        }
+      }
+    },
+    "set_schedule": {
+      "name": "Set mode now",
+      "description": "Replaces the whole schedule with one entry that applies now (sched_set).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Device",
+          "description": "The Homevolt Extra entry."
+        },
+        "mode": {
+          "name": "Mode",
+          "description": "Battery mode for the entry."
+        },
+        "setpoint": {
+          "name": "Power setpoint",
+          "description": "Power setpoint in W."
+        },
+        "max_charge": {
+          "name": "Max charge power",
+          "description": "Maximum charge power in W."
+        },
+        "max_discharge": {
+          "name": "Max discharge power",
+          "description": "Maximum discharge power in W."
+        },
+        "min_soc": {
+          "name": "Min state of charge",
+          "description": "Minimum state of charge in %."
+        },
+        "max_soc": {
+          "name": "Max state of charge",
+          "description": "Maximum state of charge in %."
+        },
+        "import_limit": {
+          "name": "Import limit",
+          "description": "Maximum grid import in W."
+        },
+        "export_limit": {
+          "name": "Export limit",
+          "description": "Maximum grid export in W."
+        }
+      }
+    },
+    "delete_schedule": {
+      "name": "Delete schedule entry",
+      "description": "Deletes a schedule entry by id (sched_del). The id is in the schedule attribute.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Device",
+          "description": "The Homevolt Extra entry."
+        },
+        "schedule_id": {
+          "name": "Schedule id",
+          "description": "Id of the schedule entry."
+        }
+      }
+    },
+    "clear_schedule": {
+      "name": "Clear schedule",
+      "description": "Deletes all schedule entries (sched_clear).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Device",
+          "description": "The Homevolt Extra entry."
+        }
+      }
+    }
+  },
+  "selector": {
+    "schedule_mode": {
+      "options": {
+        "idle": "Idle",
+        "inverter_charge": "Inverter charge",
+        "inverter_discharge": "Inverter discharge",
+        "grid_charge": "Grid charge",
+        "grid_discharge": "Grid discharge",
+        "grid_charge_discharge": "Grid charge/discharge",
+        "frequency_reserve": "Frequency reserve",
+        "solar_charge": "Solar charge",
+        "solar_charge_discharge": "Solar charge/discharge",
+        "full_solar_export": "Full solar export"
       }
     }
   }
