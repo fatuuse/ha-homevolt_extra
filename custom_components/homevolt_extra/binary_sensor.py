@@ -15,8 +15,12 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import HomevoltExtraConfigEntry, HomevoltExtraCoordinator
-from .entity import HomevoltExtraEntity
-from .summaries import ErrorSummary, StatusSummary
+from .entity import (
+    HomevoltExtraEntity,
+    HomevoltExtraNodeEntity,
+    async_setup_node_entities,
+)
+from .summaries import ErrorSummary, Node, NodesSummary, StatusSummary
 
 PARALLEL_UPDATES = 0
 
@@ -62,6 +66,16 @@ STATUS_BINARY: tuple[HomevoltExtraBinaryDescription[StatusSummary], ...] = (
 )
 
 
+NODE_BINARY: tuple[HomevoltExtraBinaryDescription[Node], ...] = (
+    HomevoltExtraBinaryDescription(
+        key="connected",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        is_on_fn=lambda node: node.available,
+    ),
+)
+
+
 class HomevoltExtraBinarySensor[T](HomevoltExtraEntity[T], BinarySensorEntity):
     """Binary sensor that copies its value from coordinator data."""
 
@@ -85,6 +99,31 @@ class HomevoltExtraBinarySensor[T](HomevoltExtraEntity[T], BinarySensorEntity):
         super()._handle_coordinator_update()
 
 
+class HomevoltExtraNodeBinarySensor(HomevoltExtraNodeEntity, BinarySensorEntity):
+    """Binary sensor for one sensor node."""
+
+    entity_description: HomevoltExtraBinaryDescription[Node]
+
+    def __init__(
+        self,
+        coordinator: HomevoltExtraCoordinator[NodesSummary],
+        description: HomevoltExtraBinaryDescription[Node],
+        node: Node,
+    ) -> None:
+        """Initialise the binary sensor."""
+        super().__init__(coordinator, description, node)
+        self._update_from_data()
+
+    def _update_from_data(self) -> None:
+        node = self._node()
+        self._attr_is_on = self.entity_description.is_on_fn(node) if node else None
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_from_data()
+        super()._handle_coordinator_update()
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: HomevoltExtraConfigEntry,
@@ -97,3 +136,12 @@ async def async_setup_entry(
         *(HomevoltExtraBinarySensor(data.status, d) for d in STATUS_BINARY),
     ]
     async_add_entities(entities)
+    async_setup_node_entities(
+        entry,
+        NODE_BINARY,
+        lambda description, node: description.is_on_fn(node) is not None,
+        lambda description, node: HomevoltExtraNodeBinarySensor(
+            data.nodes, description, node
+        ),
+        async_add_entities,
+    )

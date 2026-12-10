@@ -1,3 +1,30 @@
+[project]
+name = "ha-homevolt-extra"
+version = "0.0.3"
+description = "Homevolt Extra custom integration for Home Assistant"
+requires-python = ">=3.13"
+dependencies = []
+
+[dependency-groups]
+test = [
+    "pytest>=8",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.mypy]
+python_version = "3.13"
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+exclude = ["tests/", "tests_ha/"]
+
+[[tool.mypy.overrides]]
+module = "custom_components.homevolt_extra.config_flow"
+warn_unused_ignores = false
+
 [tool.ruff]
 target-version = "py313"
 line-length = 88
@@ -8,6 +35,7 @@ ignore = ["D203", "D213", "PLR2004", "ANN401", "D105", "D107"]
 
 [tool.ruff.lint.per-file-ignores]
 "tests/*" = ["D", "PLR2004", "ANN"]
+"tests_ha/*" = ["D", "PLR2004", "ANN"]
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
@@ -16,3 +44,4 @@ combine-as-imports = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "--ignore=tests_ha"

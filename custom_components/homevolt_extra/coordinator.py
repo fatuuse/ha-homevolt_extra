@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
@@ -16,8 +17,11 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import (
+    ENDPOINT_ECU_SENSE,
     ENDPOINT_ERRORS,
     ENDPOINT_LOGS,
+    ENDPOINT_NODE_METRICS,
+    ENDPOINT_NODES,
     ENDPOINT_SCHEDULE,
     ENDPOINT_STATUS,
     HomevoltExtraAuthError,
@@ -30,6 +34,7 @@ from .const import (
     CONF_IGNORE_CONTAINS,
     CONF_IGNORE_EXACT,
     CONF_LOGS_INTERVAL,
+    CONF_NODES_INTERVAL,
     CONF_SCHEDULE_INTERVAL,
     CONF_STATUS_INTERVAL,
     CORE_DOMAIN,
@@ -37,6 +42,7 @@ from .const import (
     DEFAULT_IGNORE_CONTAINS,
     DEFAULT_IGNORE_EXACT,
     DEFAULT_LOGS_INTERVAL,
+    DEFAULT_NODES_INTERVAL,
     DEFAULT_SCHEDULE_INTERVAL,
     DEFAULT_STATUS_INTERVAL,
     DEFAULT_USERNAME,
@@ -47,12 +53,18 @@ from .const import (
 from .summaries import (
     ErrorSummary,
     LogSummary,
+    NodeMetrics,
+    NodesSummary,
     ParseError,
     ScheduleSummary,
     StatusSummary,
+    build_nodes_summary,
     normalize_host,
+    parse_ecu_sense,
     parse_errors,
     parse_logs,
+    parse_node_metrics,
+    parse_nodes,
     parse_schedule,
     parse_status,
 )
@@ -93,10 +105,16 @@ class HomevoltExtraCoordinator[T](DataUpdateCoordinator[T]):
         """Parse the raw JSON response."""
         raise NotImplementedError
 
+    async def _async_fetch(self) -> T:
+        """Fetch and parse. Override for endpoints that need several requests."""
+        return self._parse(
+            await self.client.async_get_json(self.endpoint, self._params())
+        )
+
     async def _async_update_data(self) -> T:
-        """Fetch and parse the endpoint."""
+        """Fetch and parse the endpoint, mapping errors for Home Assistant."""
         try:
-            raw = await self.client.async_get_json(self.endpoint, self._params())
+            return await self._async_fetch()
         except HomevoltExtraAuthError as err:
             if self.config_entry.data.get(CONF_CORE_ENTRY_ID):
                 # Credentials belong to the core entry; it handles reauth.
@@ -112,8 +130,6 @@ class HomevoltExtraCoordinator[T](DataUpdateCoordinator[T]):
                 translation_key="cannot_connect",
                 translation_placeholders={"endpoint": self.endpoint},
             ) from err
-        try:
-            return self._parse(raw)
         except ParseError as err:
             raise UpdateFailed(
                 translation_domain=DOMAIN,
@@ -166,6 +182,46 @@ class StatusCoordinator(HomevoltExtraCoordinator[StatusSummary]):
         return parse_status(raw)
 
 
+class NodesCoordinator(HomevoltExtraCoordinator[NodesSummary]):
+    """Coordinator for sensor nodes (nodes, ecu_sense and node_metrics)."""
+
+    endpoint = ENDPOINT_NODES
+
+    async def _async_fetch(self) -> NodesSummary:
+        nodes = parse_nodes(await self.client.async_get_json(ENDPOINT_NODES))
+        functions = await self._async_optional(
+            ENDPOINT_ECU_SENSE, None, parse_ecu_sense
+        )
+        metrics: dict[int, NodeMetrics] = {}
+        # One request per node, sequential to keep the load on the hub low.
+        for node in nodes:
+            if node.available is False:
+                continue
+            value = await self._async_optional(
+                ENDPOINT_NODE_METRICS,
+                {"node_id": str(node.node_id)},
+                parse_node_metrics,
+            )
+            if value is not None:
+                metrics[node.node_id] = value
+        return build_nodes_summary(nodes, functions or {}, metrics)
+
+    async def _async_optional[R](
+        self,
+        path: str,
+        params: dict[str, str] | None,
+        parser: Callable[[object], R],
+    ) -> R | None:
+        """Fetch a supporting endpoint; return None if it fails (auth excepted)."""
+        try:
+            return parser(await self.client.async_get_json(path, params))
+        except HomevoltExtraAuthError:
+            raise
+        except (HomevoltExtraError, ParseError) as err:
+            _LOGGER.debug("Skipping %s: %s", path, err)
+            return None
+
+
 @dataclass(slots=True)
 class HomevoltExtraData:
     """Runtime data stored in ConfigEntry.runtime_data."""
@@ -176,6 +232,7 @@ class HomevoltExtraData:
     errors: ErrorsCoordinator
     schedule: ScheduleCoordinator
     status: StatusCoordinator
+    nodes: NodesCoordinator
     linked_identifiers: set[tuple[str, str]] | None = None
 
 
@@ -280,8 +337,20 @@ async def async_create_runtime_data(
             client,
             _interval(entry, CONF_STATUS_INTERVAL, DEFAULT_STATUS_INTERVAL),
         ),
+        nodes=NodesCoordinator(
+            hass,
+            entry,
+            client,
+            _interval(entry, CONF_NODES_INTERVAL, DEFAULT_NODES_INTERVAL),
+        ),
     )
     # Sequential on purpose: keeps the load on the device low.
-    for coordinator in (data.logs, data.errors, data.schedule, data.status):
+    for coordinator in (
+        data.logs,
+        data.errors,
+        data.schedule,
+        data.status,
+        data.nodes,
+    ):
         await coordinator.async_config_entry_first_refresh()
     return data

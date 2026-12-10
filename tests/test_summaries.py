@@ -15,13 +15,19 @@ sys.path.insert(
 
 import pytest
 from summaries import (
+    NodeFunction,
     ParseError,
+    build_nodes_summary,
+    build_schedule_command,
+    console_failed,
     normalize_host,
+    parse_ecu_sense,
     parse_errors,
     parse_logs,
+    parse_node_metrics,
+    parse_nodes,
     parse_schedule,
     parse_status,
-    parse_voltage,
     pick_root_device,
     validate_command,
 )
@@ -156,9 +162,21 @@ def test_parse_status() -> None:
         "ota_update_running": False,
         "wifi_status": {"rssi": -61, "connected": True, "ssid": "secret"},
         "mqtt_status": {"connected": True},
-        "lte_status": {"imei": "000000000000000"},
+        "lte_status": {
+            "imei": "000000000000000",
+            "imsi": "000000000000001",
+            "cell_id": "ABC123",
+            "band": "B20",
+            "operator_name": "Test Operator",
+        },
     }
     result = parse_status(data)
+    assert result.lte_operator == "Test Operator"
+    assert result.lte_imei == "000000000000000"
+    assert result.lte_imsi == "000000000000001"
+    assert result.lte_cell_id == "ABC123"
+    assert result.lte_band == "B20"
+    assert parse_status({}).lte_imei is None
     assert result.firmware_esp == "1.2.3"
     assert result.wifi_rssi == -61
     assert result.mqtt_connected is True
@@ -184,28 +202,113 @@ def test_pick_root_device() -> None:
     assert pick_root_device([]) is None
 
 
-def test_pulse_voltages_read_before_filter() -> None:
-    data = [
-        {
-            "sub_system_name": "PULSE GRID",
-            "error_name": "battery voltage",
-            "message": "Battery voltage 3.05V",
-        },
-        {
-            "sub_system_name": "PULSE SOLAR",
-            "error_name": "Battery Voltage",
-            "message": "Battery voltage 2,9",
-        },
-        {"sub_system_name": "PULSE GRID", "error_name": "rssi", "message": "RSSI -70"},
-    ]
-    result = parse_errors(data)
-    assert result.pulse_voltages == {"grid": 3.05, "solar": 2.9}
-    assert result.active == ()
+NODES = [
+    {
+        "node_id": 1,
+        "eui": "AA:BB:CC:01",
+        "product_model": "Pulse",
+        "version": "1.0",
+        "available": True,
+        "rssi": -70,
+        "pdr": 99,
+        "last_seen_ms": 1000,
+    },
+    {
+        "node_id": 2,
+        "eui": "aabbcc02",
+        "product_model": "Pulse",
+        "version": "1.0",
+        "available": True,
+        "rssi": -80,
+        "pdr": 90,
+        "last_seen_ms": 2000,
+    },
+    {
+        "node_id": 3,
+        "eui": "aabbcc03",
+        "product_model": "CT",
+        "available": False,
+        "last_seen_ms": 2147483647,
+    },
+]
+ECU_SENSE = [
+    {"node_euid": "aabbcc01", "function": 2, "function_name": "grid"},
+    {"node_euid": "AA-BB-CC-02", "function": 1, "function_name": "Solar"},
+    {"node_euid": "aabbcc03", "function": 0, "function_name": "unspecified"},
+]
+METRICS = {
+    "node": {
+        "battery_voltage": 2.96,
+        "temperature": 12.59,
+        "avg_rssi": -76.22,
+        "node_uptime": 100,
+        "usb_power": False,
+    },
+    "hub": {},
+    "packet_delivery_rate": 98,
+}
 
 
-def test_pulse_voltage_missing() -> None:
-    assert parse_errors([{"message": "x"}]).pulse_voltages == {}
-    assert parse_voltage("Battery voltage") is None
+def test_parse_nodes_and_functions() -> None:
+    nodes = parse_nodes(NODES)
+    assert [n.eui for n in nodes] == ["aabbcc01", "aabbcc02", "aabbcc03"]
+    assert nodes[2].last_seen_ms is None
+    functions = parse_ecu_sense(ECU_SENSE)
+    assert functions["aabbcc01"] is NodeFunction.GRID
+    assert functions["aabbcc02"] is NodeFunction.SOLAR
+    assert functions["aabbcc03"] is NodeFunction.OTHER
+
+
+def test_build_nodes_summary() -> None:
+    metrics = {1: parse_node_metrics(METRICS)}
+    summary = build_nodes_summary(
+        parse_nodes(NODES), parse_ecu_sense(ECU_SENSE), metrics
+    )
+    assert set(summary.nodes) == {"grid", "solar", "aabbcc03"}
+    grid = summary.nodes["grid"]
+    assert grid.metrics is not None
+    assert grid.metrics.battery_voltage == 2.96
+    assert grid.metrics.packet_delivery_rate == 98
+    assert summary.nodes["solar"].metrics is None
+
+
+def test_duplicate_function_falls_back_to_eui() -> None:
+    functions = {"aabbcc01": NodeFunction.GRID, "aabbcc02": NodeFunction.GRID}
+    summary = build_nodes_summary(parse_nodes(NODES[:2]), functions, {})
+    assert set(summary.nodes) == {"grid", "aabbcc02"}
+
+
+def test_parse_nodes_bad_shape() -> None:
+    with pytest.raises(ParseError):
+        parse_nodes({"x": 1})
+    with pytest.raises(ParseError):
+        parse_node_metrics([])
+
+
+def test_build_schedule_command() -> None:
+    start = datetime(2026, 12, 15, 23, 0)
+    end = datetime(2026, 12, 16, 7, 0)
+    command = build_schedule_command(
+        "sched_add",
+        "inverter_charge",
+        start=start,
+        end=end,
+        options={"max_charge": 3000, "max_soc": 80, "setpoint": None},
+    )
+    assert command == (
+        "sched_add 1 --from 2026-12-15T23:00:00 --to 2026-12-16T07:00:00"
+        " -c 3000 --max 80"
+    )
+    assert build_schedule_command("sched_set", "idle") == "sched_set 0"
+    with pytest.raises(ValueError):
+        build_schedule_command("sched_add", "idle", start=end, end=start)
+    with pytest.raises(ValueError):
+        build_schedule_command("sched_add", "nonsense")
+
+
+def test_console_failed() -> None:
+    assert console_failed("Error: invalid argument")
+    assert not console_failed("> sched_clear\nexecuted successfully")
 
 
 if __name__ == "__main__":

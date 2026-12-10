@@ -8,21 +8,44 @@ Tillägg till Home Assistants inbyggda [Homevolt](https://www.home-assistant.io/
 |---|---|---|
 | Loggar, Loggfel, Loggvarningar | `/logs.json` | 10 min |
 | Aktiva fel, Problem | `/error_report.json` (med brusfilter) | 30 min |
-| Pulse nät batteri, Pulse solcell batteri (V) | `/error_report.json`, raden `battery voltage` | 30 min |
+| Pulse nät/solcell: batteri, temperatur, signal, paketleverans, ansluten (övriga noder: "Nod N …") | `/nodes.json`, `/node_metrics.json`, `/ecu_sense.json` | 10 min |
 | Schema, Schemalagt läge, Schemalagd effekt, Nästa schemastart | `/schedule.json` | 5 min |
-| Wi-Fi-signal, Wi-Fi, MQTT, ESP-/EFR-firmware, Firmwareuppdatering pågår | `/status.json` | 10 min |
+| Wi-Fi-signal, Wi-Fi, MQTT, ESP-/EFR-firmware, Firmwareuppdatering pågår, Modem (imei, imsi, cellid, band) | `/status.json` | 10 min |
 
 Entiteterna hamnar på samma enhet som den inbyggda Homevolt-integrationen. Den hittas automatiskt via IP/värd; annars välj enheten under **Konfigurera**. Hittas ingen skapas en egen enhet, "Homevolt Extra".
 
 Intervall, brusfilter och enhetskoppling ändras under **Konfigurera**.
 
-Tjänst: `homevolt_extra.console_command` kör ett kommando via `/console.json` (till exempel `sched_list`) och returnerar textsvaret. `reset` är blockerat.
+Tjänster (alla returnerar enhetens textsvar):
+
+| Tjänst | Kommando | Gör |
+|---|---|---|
+| `add_schedule` | `sched_add` | Lägger till en schemapunkt med läge, start, slut och valfria gränser (effekt, max ladd/urladd, min/max laddnivå, import/export). |
+| `set_schedule` | `sched_set` | Ersätter hela schemat med ett läge som gäller direkt. |
+| `delete_schedule` | `sched_del` | Tar bort en punkt (id finns i attributet `schedule`). |
+| `clear_schedule` | `sched_clear` | Tar bort alla punkter. |
+| `console_command` | valfritt | Kör ett eget kommando. `reset` är blockerat. |
+
+Tider skickas i Home Assistants tidszon utan offset.
+
+```yaml
+action: homevolt_extra.add_schedule
+data:
+  config_entry_id: <id>
+  mode: inverter_charge
+  start: "2026-12-15 23:00:00"
+  end: "2026-12-16 07:00:00"
+  max_charge: 3000
+  max_soc: 80
+```
 
 ## Installation
 
 1. HACS → Anpassade arkiv → lägg till detta repo som *Integration*.
 2. Installera, starta om Home Assistant.
-3. Inställningar → Enheter och tjänster → Lägg till → **Homevolt Extra**. Ange IP, användare (`admin`) och lösenord.
+3. Inställningar → Enheter och tjänster → Lägg till → **Homevolt Extra**. Välj **Använd inbyggda Homevolt-integrationen** så återanvänds IP och lösenord, eller ange dem själv.
+
+Befintlig post byts via ⋮ → **Konfigurera om**.
 
 Det lokala API:t måste vara aktiverat på enheten (kontakta Tibber).
 
@@ -52,3 +75,15 @@ series:
 ```
 
 Entitetsnamnet beror på språk; kontrollera det i Utvecklarverktyg.
+
+## Utveckling
+
+```bash
+uv sync --group test
+uv run ruff check . && uv run ruff format --check . && uv run mypy custom_components
+uv run pytest                       # fristående tester, utan Home Assistant
+uv venv .venv-ha && uv pip install --python .venv-ha -r requirements_test_ha.txt
+.venv-ha/bin/python -m pytest tests_ha   # mot riktig Home Assistant
+```
+
+Release: höj `version` i `manifest.json` och pusha till `main`. Då skapas taggen `v<version>` och en release med `homevolt_extra.zip`.

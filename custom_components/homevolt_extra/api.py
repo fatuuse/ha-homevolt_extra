@@ -16,6 +16,9 @@ ENDPOINT_ERRORS: Final = "/error_report.json"
 ENDPOINT_SCHEDULE: Final = "/schedule.json"
 ENDPOINT_STATUS: Final = "/status.json"
 ENDPOINT_CONSOLE: Final = "/console.json"
+ENDPOINT_NODES: Final = "/nodes.json"
+ENDPOINT_NODE_METRICS: Final = "/node_metrics.json"
+ENDPOINT_ECU_SENSE: Final = "/ecu_sense.json"
 
 
 class HomevoltExtraError(Exception):

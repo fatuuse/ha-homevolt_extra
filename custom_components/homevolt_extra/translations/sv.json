@@ -75,7 +75,8 @@
           "status_interval": "Uppdatering status (minuter)",
           "ignore_exact": "Ignorera fel med exakt detta meddelande",
           "ignore_contains": "Ignorera fel som innehåller",
-          "linked_device": "Koppla till Homevolt-enhet"
+          "linked_device": "Koppla till Homevolt-enhet",
+          "nodes_interval": "Uppdatering sensornoder (minuter)"
         },
         "data_description": {
           "ignore_exact": "Meddelanden som är brus, exakt matchning.",
@@ -138,6 +139,39 @@
       },
       "pulse_solar_battery_voltage": {
         "name": "Pulse solcell batteri"
+      },
+      "pulse_grid_temperature": {
+        "name": "Pulse nät temperatur"
+      },
+      "pulse_grid_signal": {
+        "name": "Pulse nät signal"
+      },
+      "pulse_grid_packet_delivery_rate": {
+        "name": "Pulse nät paketleverans"
+      },
+      "pulse_solar_temperature": {
+        "name": "Pulse solcell temperatur"
+      },
+      "pulse_solar_signal": {
+        "name": "Pulse solcell signal"
+      },
+      "pulse_solar_packet_delivery_rate": {
+        "name": "Pulse solcell paketleverans"
+      },
+      "node_battery_voltage": {
+        "name": "Nod {node} batteri"
+      },
+      "node_temperature": {
+        "name": "Nod {node} temperatur"
+      },
+      "node_signal": {
+        "name": "Nod {node} signal"
+      },
+      "node_packet_delivery_rate": {
+        "name": "Nod {node} paketleverans"
+      },
+      "modem": {
+        "name": "Modem"
       }
     },
     "binary_sensor": {
@@ -152,6 +186,15 @@
       },
       "ota_update_running": {
         "name": "Firmwareuppdatering pågår"
+      },
+      "pulse_grid_connected": {
+        "name": "Pulse nät ansluten"
+      },
+      "pulse_solar_connected": {
+        "name": "Pulse solcell ansluten"
+      },
+      "node_connected": {
+        "name": "Nod {node} ansluten"
       }
     }
   },
@@ -179,6 +222,12 @@
     },
     "core_entry_missing": {
       "message": "Den kopplade Homevolt-posten finns inte längre. Konfigurera om Homevolt Extra."
+    },
+    "command_failed": {
+      "message": "Homevolt avvisade kommandot: {output}"
+    },
+    "invalid_time_range": {
+      "message": "Sluttiden måste vara efter starttiden."
     }
   },
   "services": {
@@ -194,6 +243,138 @@
           "name": "Kommando",
           "description": "Till exempel status, sched_list eller sched_clear."
         }
+      }
+    },
+    "add_schedule": {
+      "name": "Lägg till schemapunkt",
+      "description": "Lägger till en schemapunkt (sched_add). Tider anges i Home Assistants tidszon.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Enhet",
+          "description": "Posten för Homevolt Extra."
+        },
+        "mode": {
+          "name": "Läge",
+          "description": "Batteriläge för schemapunkten."
+        },
+        "start": {
+          "name": "Start",
+          "description": "När punkten börjar."
+        },
+        "end": {
+          "name": "Slut",
+          "description": "När punkten slutar."
+        },
+        "setpoint": {
+          "name": "Effekt",
+          "description": "Effektbörvärde i W."
+        },
+        "max_charge": {
+          "name": "Max laddeffekt",
+          "description": "Högsta laddeffekt i W."
+        },
+        "max_discharge": {
+          "name": "Max urladdningseffekt",
+          "description": "Högsta urladdningseffekt i W."
+        },
+        "min_soc": {
+          "name": "Min laddnivå",
+          "description": "Lägsta laddnivå i %."
+        },
+        "max_soc": {
+          "name": "Max laddnivå",
+          "description": "Högsta laddnivå i %."
+        },
+        "import_limit": {
+          "name": "Importgräns",
+          "description": "Högsta import från nätet i W."
+        },
+        "export_limit": {
+          "name": "Exportgräns",
+          "description": "Högsta export till nätet i W."
+        }
+      }
+    },
+    "set_schedule": {
+      "name": "Sätt läge nu",
+      "description": "Ersätter hela schemat med en punkt som gäller direkt (sched_set).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Enhet",
+          "description": "Posten för Homevolt Extra."
+        },
+        "mode": {
+          "name": "Läge",
+          "description": "Batteriläge för schemapunkten."
+        },
+        "setpoint": {
+          "name": "Effekt",
+          "description": "Effektbörvärde i W."
+        },
+        "max_charge": {
+          "name": "Max laddeffekt",
+          "description": "Högsta laddeffekt i W."
+        },
+        "max_discharge": {
+          "name": "Max urladdningseffekt",
+          "description": "Högsta urladdningseffekt i W."
+        },
+        "min_soc": {
+          "name": "Min laddnivå",
+          "description": "Lägsta laddnivå i %."
+        },
+        "max_soc": {
+          "name": "Max laddnivå",
+          "description": "Högsta laddnivå i %."
+        },
+        "import_limit": {
+          "name": "Importgräns",
+          "description": "Högsta import från nätet i W."
+        },
+        "export_limit": {
+          "name": "Exportgräns",
+          "description": "Högsta export till nätet i W."
+        }
+      }
+    },
+    "delete_schedule": {
+      "name": "Ta bort schemapunkt",
+      "description": "Tar bort en schemapunkt med dess id (sched_del). Id finns i attributet schedule.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Enhet",
+          "description": "Posten för Homevolt Extra."
+        },
+        "schedule_id": {
+          "name": "Schema-id",
+          "description": "Id för schemapunkten."
+        }
+      }
+    },
+    "clear_schedule": {
+      "name": "Rensa schema",
+      "description": "Tar bort alla schemapunkter (sched_clear).",
+      "fields": {
+        "config_entry_id": {
+          "name": "Enhet",
+          "description": "Posten för Homevolt Extra."
+        }
+      }
+    }
+  },
+  "selector": {
+    "schedule_mode": {
+      "options": {
+        "idle": "Vila",
+        "inverter_charge": "Växelriktarladdning",
+        "inverter_discharge": "Växelriktarurladdning",
+        "grid_charge": "Nätladdning",
+        "grid_discharge": "Nätutladdning",
+        "grid_charge_discharge": "Nätladdning/urladdning",
+        "frequency_reserve": "Frekvensreserv",
+        "solar_charge": "Solladdning",
+        "solar_charge_discharge": "Solladdning/urladdning",
+        "full_solar_export": "Full solexport"
       }
     }
   }

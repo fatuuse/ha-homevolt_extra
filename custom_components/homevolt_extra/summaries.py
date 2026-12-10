@@ -7,10 +7,9 @@ Formats follow the Tibber Homevolt local API documentation.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
-from enum import IntEnum
-import re
+from enum import IntEnum, StrEnum
 from typing import Final
 
 type JsonObject = dict[str, object]
@@ -194,15 +193,6 @@ class ErrorEntry:
         }
 
 
-# Pulse sensors report their battery voltage as an error_report row.
-PULSE_SUBSYSTEMS: Final[Mapping[str, str]] = {
-    "grid": "PULSE GRID",
-    "solar": "PULSE SOLAR",
-}
-_PULSE_VOLTAGE_ERROR: Final = "battery voltage"
-_NUMBER_RE: Final = re.compile(r"-?\d+(?:[.,]\d+)?")
-
-
 @dataclass(frozen=True, slots=True)
 class ErrorSummary:
     """Summary of /error_report.json after the noise filter."""
@@ -210,29 +200,6 @@ class ErrorSummary:
     reported: int
     active: tuple[ErrorEntry, ...]
     summary: str
-    pulse_voltages: Mapping[str, float] = field(default_factory=dict)
-
-
-def parse_voltage(message: str) -> float | None:
-    """Return the first number in a message such as 'Battery voltage 3.05V'."""
-    if (match := _NUMBER_RE.search(message)) is None:
-        return None
-    return float(match.group().replace(",", "."))
-
-
-def _pulse_voltages(raw: list[JsonObject]) -> dict[str, float]:
-    """Read Pulse battery voltages from unfiltered error rows."""
-    by_name = {name.upper(): key for key, name in PULSE_SUBSYSTEMS.items()}
-    result: dict[str, float] = {}
-    for item in raw:
-        key = by_name.get(str(item.get("sub_system_name") or "").strip().upper())
-        if key is None:
-            continue
-        if str(item.get("error_name") or "").strip().lower() != _PULSE_VOLTAGE_ERROR:
-            continue
-        if (value := parse_voltage(str(item.get("message") or ""))) is not None:
-            result[key] = value
-    return result
 
 
 def is_ignored(
@@ -266,12 +233,7 @@ def parse_errors(
         if not is_ignored(str(item.get("message") or ""), exact, contains)
     )
     summary = ", ".join(e.message for e in active)[:MAX_SUMMARY_LENGTH]
-    return ErrorSummary(
-        reported=len(raw),
-        active=active,
-        summary=summary,
-        pulse_voltages=_pulse_voltages(raw),
-    )
+    return ErrorSummary(reported=len(raw), active=active, summary=summary)
 
 
 @dataclass(frozen=True, slots=True)
@@ -388,7 +350,7 @@ def parse_schedule(data: object, now: datetime) -> ScheduleSummary:
 
 @dataclass(frozen=True, slots=True)
 class StatusSummary:
-    """Selected, non-identifying fields from /status.json."""
+    """Selected fields from /status.json."""
 
     firmware_esp: str | None
     firmware_efr: str | None
@@ -396,6 +358,11 @@ class StatusSummary:
     wifi_connected: bool | None
     mqtt_connected: bool | None
     ota_update_running: bool | None
+    lte_operator: str | None = None
+    lte_imei: str | None = None
+    lte_imsi: str | None = None
+    lte_cell_id: str | None = None
+    lte_band: str | None = None
 
 
 def _sub(data: Mapping[str, object], key: str) -> Mapping[str, object]:
@@ -412,12 +379,13 @@ def _bool_or_none(value: object) -> bool | None:
 
 
 def parse_status(data: object) -> StatusSummary:
-    """Summarise /status.json. LTE identifiers, SSID and IP are not read."""
+    """Summarise /status.json. SSID and IP are not read."""
     if not isinstance(data, Mapping):
         raise ParseError("expected an object")
     firmware = _sub(data, "firmware")
     wifi = _sub(data, "wifi_status")
     mqtt = _sub(data, "mqtt_status")
+    lte = _sub(data, "lte_status")
     return StatusSummary(
         firmware_esp=_str_or_none(firmware.get("esp")),
         firmware_efr=_str_or_none(firmware.get("efr")),
@@ -425,6 +393,12 @@ def parse_status(data: object) -> StatusSummary:
         wifi_connected=_bool_or_none(wifi.get("connected")),
         mqtt_connected=_bool_or_none(mqtt.get("connected")),
         ota_update_running=_bool_or_none(data.get("ota_update_running")),
+        lte_operator=_str_or_none(lte.get("operator_name"))
+        or _str_or_none(lte.get("operator")),
+        lte_imei=_str_or_none(lte.get("imei")),
+        lte_imsi=_str_or_none(lte.get("imsi")),
+        lte_cell_id=_str_or_none(lte.get("cell_id")),
+        lte_band=_str_or_none(lte.get("band")),
     )
 
 
@@ -452,3 +426,236 @@ def pick_root_device(devices: Iterable[tuple[str, str | None]]) -> str | None:
         return items[0][0]
     roots = [device_id for device_id, via in items if via is None]
     return roots[0] if len(roots) == 1 else None
+
+
+# --- Sensor nodes (/nodes.json, /node_metrics.json, /ecu_sense.json) ---
+
+# /nodes.json uses this for last_seen_ms when a node has never been seen.
+_NEVER_SEEN_MS: Final = 2_147_483_647
+
+
+class NodeFunction(StrEnum):
+    """What a sensor node measures, from /ecu_sense.json."""
+
+    GRID = "grid"
+    SOLAR = "solar"
+    OTHER = "other"
+
+
+@dataclass(frozen=True, slots=True)
+class NodeMetrics:
+    """Selected fields from /node_metrics.json."""
+
+    battery_voltage: float | None
+    temperature: float | None
+    avg_rssi: float | None
+    uptime: int | None
+    usb_power: bool | None
+    packet_delivery_rate: int | None
+
+
+@dataclass(frozen=True, slots=True)
+class Node:
+    """One sensor node with optional metrics."""
+
+    node_id: int
+    eui: str
+    model: str
+    version: str | None
+    available: bool | None
+    rssi: int | None
+    pdr: int | None
+    last_seen_ms: int | None
+    function: NodeFunction
+    metrics: NodeMetrics | None
+
+    @property
+    def key(self) -> str:
+        """Stable key for unique ids: the function for grid/solar, else the EUI."""
+        if self.function is not NodeFunction.OTHER:
+            return self.function.value
+        return self.eui or str(self.node_id)
+
+
+@dataclass(frozen=True, slots=True)
+class NodesSummary:
+    """All sensor nodes, keyed by Node.key."""
+
+    nodes: Mapping[str, Node]
+
+
+def normalize_eui(value: object) -> str:
+    """Return an EUI in lowercase without separators."""
+    text = str(value or "")
+    return "".join(ch for ch in text if ch.isalnum()).lower()
+
+
+def parse_ecu_sense(data: object) -> dict[str, NodeFunction]:
+    """Map node EUI to its function. Unknown functions become OTHER."""
+    if isinstance(data, Mapping):
+        data = next((v for v in data.values() if isinstance(v, list)), None)
+    if not isinstance(data, list):
+        raise ParseError("expected a list from /ecu_sense.json")
+    result: dict[str, NodeFunction] = {}
+    for item in data:
+        if not isinstance(item, Mapping):
+            continue
+        eui = normalize_eui(item.get("node_euid"))
+        name = str(item.get("function_name") or "").strip().lower()
+        if not eui:
+            continue
+        try:
+            function = NodeFunction(name)
+        except ValueError:
+            function = NodeFunction.OTHER
+        # A node can have several interfaces; a known function wins.
+        if result.get(eui, NodeFunction.OTHER) is NodeFunction.OTHER:
+            result[eui] = function
+    return result
+
+
+def parse_node_metrics(data: object) -> NodeMetrics:
+    """Summarise /node_metrics.json for one node."""
+    if not isinstance(data, Mapping):
+        raise ParseError("expected an object from /node_metrics.json")
+    node = _sub(data, "node")
+    return NodeMetrics(
+        battery_voltage=_as_float(node.get("battery_voltage")),
+        temperature=_as_float(node.get("temperature")),
+        avg_rssi=_as_float(node.get("avg_rssi")),
+        uptime=_as_int(node.get("node_uptime")),
+        usb_power=_bool_or_none(node.get("usb_power")),
+        packet_delivery_rate=_as_int(data.get("packet_delivery_rate")),
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class NodeInfo:
+    """One entry from /nodes.json, before metrics are added."""
+
+    node_id: int
+    eui: str
+    model: str
+    version: str | None
+    available: bool | None
+    rssi: int | None
+    pdr: int | None
+    last_seen_ms: int | None
+
+
+def parse_nodes(data: object) -> list[NodeInfo]:
+    """Parse /nodes.json (a bare array)."""
+    items = _object_list(data, "nodes")
+    result: list[NodeInfo] = []
+    for item in items:
+        if (node_id := _as_int(item.get("node_id"))) is None:
+            continue
+        last_seen = _as_int(item.get("last_seen_ms"))
+        result.append(
+            NodeInfo(
+                node_id=node_id,
+                eui=normalize_eui(item.get("eui")),
+                model=str(item.get("product_model") or item.get("model") or ""),
+                version=_str_or_none(item.get("version")),
+                available=_bool_or_none(item.get("available")),
+                rssi=_as_int(item.get("rssi")),
+                pdr=_as_int(item.get("pdr")),
+                last_seen_ms=None if last_seen == _NEVER_SEEN_MS else last_seen,
+            )
+        )
+    if items and not result:
+        raise ParseError("no node had a node_id")
+    return result
+
+
+def build_nodes_summary(
+    nodes: Iterable[NodeInfo],
+    functions: Mapping[str, NodeFunction],
+    metrics: Mapping[int, NodeMetrics],
+) -> NodesSummary:
+    """Combine nodes, their functions and metrics."""
+    result: dict[str, Node] = {}
+    for info in nodes:
+        node = Node(
+            node_id=info.node_id,
+            eui=info.eui,
+            model=info.model,
+            version=info.version,
+            available=info.available,
+            rssi=info.rssi,
+            pdr=info.pdr,
+            last_seen_ms=info.last_seen_ms,
+            function=functions.get(info.eui, NodeFunction.OTHER),
+            metrics=metrics.get(info.node_id),
+        )
+        # Two nodes with the same function: keep the first, give the next its EUI.
+        key = node.key
+        if key in result:
+            node = replace(node, function=NodeFunction.OTHER)
+            key = node.key
+        result[key] = node
+    return NodesSummary(nodes=result)
+
+
+# --- Schedule commands for /console.json ---
+
+SCHEDULE_FLAGS: Final[Mapping[str, str]] = {
+    "setpoint": "-s",
+    "max_charge": "-c",
+    "max_discharge": "-d",
+    "min_soc": "--min",
+    "max_soc": "--max",
+    "import_limit": "-l",
+    "export_limit": "-x",
+}
+CONSOLE_TIME_FORMAT: Final = "%Y-%m-%dT%H:%M:%S"
+_CONSOLE_FAILURE_WORDS: Final = (
+    "error",
+    "invalid",
+    "usage:",
+    "unknown command",
+    "fail",
+)
+
+
+def schedule_type_from_mode(mode: str) -> int:
+    """Return the schedule type number for a mode name."""
+    try:
+        return int(ScheduleType[mode.upper()])
+    except KeyError as err:
+        raise ValueError(f"unknown mode {mode}") from err
+
+
+def build_schedule_command(
+    command: str,
+    mode: str,
+    *,
+    start: datetime | None = None,
+    end: datetime | None = None,
+    options: Mapping[str, float | int | None] | None = None,
+) -> str:
+    """Build a sched_add or sched_set console command.
+
+    start and end must already be in the device's local time; they are
+    written without a UTC offset.
+    """
+    if command not in ("sched_add", "sched_set"):
+        raise ValueError("unsupported command")
+    if start is not None and end is not None and end <= start:
+        raise ValueError("end must be after start")
+    parts = [command, str(schedule_type_from_mode(mode))]
+    if start is not None:
+        parts += ["--from", start.strftime(CONSOLE_TIME_FORMAT)]
+    if end is not None:
+        parts += ["--to", end.strftime(CONSOLE_TIME_FORMAT)]
+    for name, flag in SCHEDULE_FLAGS.items():
+        value = (options or {}).get(name)
+        if value is not None:
+            parts += [flag, str(round(value))]
+    return " ".join(parts)
+
+
+def console_failed(output: str) -> bool:
+    """Return True when console output looks like an error."""
+    text = output.lower()
+    return any(word in text for word in _CONSOLE_FAILURE_WORDS)
