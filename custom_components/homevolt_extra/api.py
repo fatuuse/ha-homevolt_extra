@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import logging
 from typing import Final
 
@@ -33,6 +34,14 @@ class HomevoltExtraAuthError(HomevoltExtraError):
     """The device rejected the credentials."""
 
 
+def _basic_auth_header(username: str, password: str | None) -> dict[str, str]:
+    """Return a Basic auth header. aiohttp.BasicAuth is deprecated."""
+    if not password:
+        return {}
+    token = base64.b64encode(f"{username}:{password}".encode()).decode("ascii")
+    return {"Authorization": f"Basic {token}"}
+
+
 class HomevoltExtraClient:
     """Small async client for the Homevolt local web server."""
 
@@ -46,7 +55,7 @@ class HomevoltExtraClient:
         """Initialise the client."""
         self._session = session
         self._base_url = f"http://{host}"
-        self._auth = aiohttp.BasicAuth(username, password) if password else None
+        self._headers = _basic_auth_header(username, password)
 
     async def async_get_json(
         self, path: str, params: dict[str, str] | None = None
@@ -56,7 +65,7 @@ class HomevoltExtraClient:
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT):
                 async with self._session.get(
-                    f"{self._base_url}{path}", auth=self._auth, params=params
+                    f"{self._base_url}{path}", headers=self._headers, params=params
                 ) as resp:
                     self._check_status(resp)
                     return await resp.json(content_type=None)
@@ -74,7 +83,7 @@ class HomevoltExtraClient:
             async with asyncio.timeout(REQUEST_TIMEOUT):
                 async with self._session.post(
                     f"{self._base_url}{ENDPOINT_CONSOLE}",
-                    auth=self._auth,
+                    headers=self._headers,
                     data={"cmd": command},
                 ) as resp:
                     self._check_status(resp)
