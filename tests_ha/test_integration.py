@@ -158,6 +158,10 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api: AsyncMock) 
     assert hass.states.get("binary_sensor.homevolt_extra_problem").state == "on"
     assert hass.states.get("sensor.homevolt_extra_pulse_grid_battery").state == "3.05"
     assert hass.states.get("sensor.homevolt_extra_pulse_solar_battery").state == "2.9"
+    temperature = hass.states.get("sensor.homevolt_extra_pulse_grid_temperature")
+    assert float(temperature.state) == 10.0
+    connected = hass.states.get("binary_sensor.homevolt_extra_pulse_solar_connected")
+    assert connected.state == "on"
     assert hass.states.get("sensor.homevolt_extra_log_errors").state == "1"
     assert hass.states.get("sensor.homevolt_extra_scheduled_mode").state == (
         "inverter_charge"
@@ -205,5 +209,59 @@ async def test_console_command(hass: HomeAssistant, mock_api: AsyncMock) -> None
             DOMAIN,
             "console_command",
             {"config_entry_id": entry.entry_id, "command": "reset"},
+            blocking=True,
+        )
+
+
+async def test_schedule_services(hass: HomeAssistant, mock_api: AsyncMock) -> None:
+    """Schedule services send the expected console commands."""
+    entry = await _setup(hass)
+    console = entry.runtime_data.client.async_console
+    await hass.services.async_call(
+        DOMAIN,
+        "add_schedule",
+        {
+            "config_entry_id": entry.entry_id,
+            "mode": "inverter_charge",
+            "start": "2026-12-15 23:00:00",
+            "end": "2026-12-16 07:00:00",
+            "max_charge": 3000,
+            "max_soc": 80,
+        },
+        blocking=True,
+    )
+    console.assert_awaited_with(
+        "sched_add 1 --from 2026-12-15T23:00:00 --to 2026-12-16T07:00:00"
+        " -c 3000 --max 80"
+    )
+    await hass.services.async_call(
+        DOMAIN,
+        "set_schedule",
+        {"config_entry_id": entry.entry_id, "mode": "idle"},
+        blocking=True,
+    )
+    console.assert_awaited_with("sched_set 0")
+    await hass.services.async_call(
+        DOMAIN,
+        "delete_schedule",
+        {"config_entry_id": entry.entry_id, "schedule_id": 2},
+        blocking=True,
+    )
+    console.assert_awaited_with("sched_del 2")
+    await hass.services.async_call(
+        DOMAIN, "clear_schedule", {"config_entry_id": entry.entry_id}, blocking=True
+    )
+    console.assert_awaited_with("sched_clear")
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN,
+            "add_schedule",
+            {
+                "config_entry_id": entry.entry_id,
+                "mode": "idle",
+                "start": "2026-12-16 07:00:00",
+                "end": "2026-12-15 23:00:00",
+            },
             blocking=True,
         )

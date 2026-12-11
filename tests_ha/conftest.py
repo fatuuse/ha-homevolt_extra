@@ -75,7 +75,45 @@ STATUS = {
     "wifi_status": {"rssi": -60, "connected": True},
     "mqtt_status": {"connected": True},
 }
+NODES = [
+    {
+        "node_id": 1,
+        "eui": "aabbcc01",
+        "product_model": "Pulse",
+        "available": True,
+        "rssi": -70,
+        "pdr": 99,
+        "last_seen_ms": 1000,
+    },
+    {
+        "node_id": 2,
+        "eui": "aabbcc02",
+        "product_model": "Pulse",
+        "available": True,
+        "rssi": -80,
+        "pdr": 90,
+        "last_seen_ms": 2000,
+    },
+]
+ECU_SENSE = [
+    {"node_euid": "aabbcc01", "function_name": "grid"},
+    {"node_euid": "aabbcc02", "function_name": "solar"},
+]
+NODE_METRICS = {
+    "1": {
+        "node": {"battery_voltage": 3.05, "temperature": 10.0, "avg_rssi": -70.0},
+        "hub": {},
+        "packet_delivery_rate": 99,
+    },
+    "2": {
+        "node": {"battery_voltage": 2.9, "temperature": 11.0, "avg_rssi": -80.0},
+        "hub": {},
+        "packet_delivery_rate": 90,
+    },
+}
 RESPONSES: dict[str, object] = {
+    "/nodes.json": NODES,
+    "/ecu_sense.json": ECU_SENSE,
     "/logs.json": LOGS,
     "/error_report.json": ERRORS,
     "/schedule.json": SCHEDULE,
@@ -90,6 +128,8 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
 
 
 async def _fake_get_json(path: str, params: dict[str, str] | None = None) -> object:
+    if path == "/node_metrics.json":
+        return NODE_METRICS[(params or {})["node_id"]]
     return RESPONSES[path]
 
 
