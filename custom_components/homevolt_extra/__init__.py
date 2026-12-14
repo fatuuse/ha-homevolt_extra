@@ -14,10 +14,9 @@ from .coordinator import (
     async_reload_on_core_update,
 )
 from .device import (
-    async_ensure_own_device,
+    async_cleanup_devices,
     async_node_device_removable,
-    async_remove_own_device_if_unused,
-    async_resolve_linked_identifiers,
+    async_setup_parent_device,
 )
 from .services import async_setup_services
 
@@ -35,12 +34,9 @@ async def async_setup_entry(
 ) -> bool:
     """Set up Homevolt Extra from a config entry."""
     entry.runtime_data = await async_create_runtime_data(hass, entry)
-    entry.runtime_data.linked_identifiers = async_resolve_linked_identifiers(
-        hass, entry
-    )
-    async_ensure_own_device(hass, entry)
+    async_setup_parent_device(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    async_remove_own_device_if_unused(hass, entry)
+    async_cleanup_devices(hass, entry)
     async_reload_on_core_update(hass, entry)
     return True
 

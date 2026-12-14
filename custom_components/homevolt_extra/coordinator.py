@@ -241,7 +241,10 @@ class HomevoltExtraData:
     schedule: ScheduleCoordinator
     status: StatusCoordinator
     nodes: NodesCoordinator
-    linked_identifiers: set[tuple[str, str]] | None = None
+    # Core Homevolt device that entities attach to, when linked.
+    linked_device_id: str | None = None
+    # Device that node devices sit under: the linked core device or our own.
+    parent_device_id: str | None = None
 
 
 def _interval(entry: HomevoltExtraConfigEntry, key: str, default: int) -> timedelta:

@@ -6,6 +6,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry, DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityDescription
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -29,17 +30,11 @@ class HomevoltExtraEntity[T](CoordinatorEntity[HomevoltExtraCoordinator[T]]):
         self.entity_description = description
         entry = coordinator.config_entry
         self._attr_unique_id = f"{entry.entry_id}_{description.key}"
-        if linked := entry.runtime_data.linked_identifiers:
-            # Only identifiers: attach to the core device without renaming it.
-            self._attr_device_info = DeviceInfo(identifiers=linked)
+        if linked_id := entry.runtime_data.linked_device_id:
+            # Attach to the core device without adding this entry to it.
+            self.device_entry = dr.async_get(coordinator.hass).async_get(linked_id)
             return
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name="Homevolt Extra",
-            manufacturer="Tibber",
-            model="Homevolt",
-            configuration_url=f"http://{entry.runtime_data.host}",
-        )
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry.entry_id)})
 
 
 def node_description[D: EntityDescription](description: D, node: Node) -> D:
@@ -83,8 +78,9 @@ class HomevoltExtraNodeEntity(HomevoltExtraEntity[NodesSummary]):
         self._node_key = node.key
         super().__init__(coordinator, node_description(description, node))
         entry = coordinator.config_entry
-        linked = entry.runtime_data.linked_identifiers
-        parent = next(iter(sorted(linked))) if linked else (DOMAIN, entry.entry_id)
+        # A node is always its own device of this entry, so drop the link
+        # to the core device that the base class may have set.
+        self.device_entry = None
         if node.function is NodeFunction.OTHER:
             translation_key = "node"
         else:
@@ -96,7 +92,7 @@ class HomevoltExtraNodeEntity(HomevoltExtraEntity[NodesSummary]):
             manufacturer="Tibber",
             model=node.model or None,
             sw_version=node.version,
-            via_device=parent,
+            via_device_id=entry.runtime_data.parent_device_id,
         )
 
     @property
