@@ -10,6 +10,7 @@ from .summaries import DEFAULT_IGNORE_CONTAINS, DEFAULT_IGNORE_EXACT
 
 DOMAIN: Final = "homevolt_extra"
 CORE_DOMAIN: Final = "homevolt"
+NODE_DEVICE_SEPARATOR: Final = "_node_"
 PLATFORMS: Final = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 DEFAULT_USERNAME: Final = "admin"
@@ -23,6 +24,14 @@ CONF_IGNORE_EXACT: Final = "ignore_exact"
 CONF_IGNORE_CONTAINS: Final = "ignore_contains"
 CONF_LINKED_DEVICE: Final = "linked_device"
 CONF_CORE_ENTRY_ID: Final = "core_entry_id"
+
+ISSUE_CORE_ENTRY_MISSING: Final = "core_entry_missing"
+
+
+def core_issue_id(entry_id: str) -> str:
+    """Return the repair issue id for a missing core entry."""
+    return f"{ISSUE_CORE_ENTRY_MISSING}_{entry_id}"
+
 
 # Minutes.
 DEFAULT_LOGS_INTERVAL: Final = 10

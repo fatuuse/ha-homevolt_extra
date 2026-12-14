@@ -6,12 +6,12 @@ from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 from homeassistant.core import callback
-from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.device_registry import DeviceEntry, DeviceInfo
 from homeassistant.helpers.entity import Entity, EntityDescription
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, NODE_DEVICE_SEPARATOR
 from .coordinator import HomevoltExtraConfigEntry, HomevoltExtraCoordinator
 from .summaries import Node, NodeFunction, NodesSummary
 
@@ -48,14 +48,26 @@ def node_description[D: EntityDescription](description: D, node: Node) -> D:
     Grid and solar nodes get fixed keys, so their unique ids stay the same
     if the node is replaced. Other nodes are keyed by EUI.
     """
+    # Unique ids keep the pre-device keys, so existing entities are kept.
     if node.function is NodeFunction.OTHER:
-        return replace(
-            description,
-            key=f"node_{node.key}_{description.key}",
-            translation_key=f"node_{description.key}",
-        )
-    name = f"pulse_{node.function}_{description.key}"
-    return replace(description, key=name, translation_key=name)
+        key = f"node_{node.key}_{description.key}"
+    else:
+        key = f"pulse_{node.function}_{description.key}"
+    return replace(description, key=key, translation_key=f"node_{description.key}")
+
+
+def node_device_identifier(entry_id: str, node_key: str) -> tuple[str, str]:
+    """Return the device identifier of a sensor node."""
+    return (DOMAIN, f"{entry_id}{NODE_DEVICE_SEPARATOR}{node_key}")
+
+
+def node_key_from_device(entry_id: str, device: DeviceEntry) -> str | None:
+    """Return the node key of a node device of this entry, else None."""
+    prefix = f"{entry_id}{NODE_DEVICE_SEPARATOR}"
+    for domain, value in device.identifiers:
+        if domain == DOMAIN and value.startswith(prefix):
+            return value[len(prefix) :]
+    return None
 
 
 class HomevoltExtraNodeEntity(HomevoltExtraEntity[NodesSummary]):
@@ -70,8 +82,22 @@ class HomevoltExtraNodeEntity(HomevoltExtraEntity[NodesSummary]):
         """Initialise the node entity."""
         self._node_key = node.key
         super().__init__(coordinator, node_description(description, node))
+        entry = coordinator.config_entry
+        linked = entry.runtime_data.linked_identifiers
+        parent = next(iter(sorted(linked))) if linked else (DOMAIN, entry.entry_id)
         if node.function is NodeFunction.OTHER:
-            self._attr_translation_placeholders = {"node": str(node.node_id)}
+            translation_key = "node"
+        else:
+            translation_key = f"pulse_{node.function}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={node_device_identifier(entry.entry_id, node.key)},
+            translation_key=translation_key,
+            translation_placeholders={"node": str(node.node_id)},
+            manufacturer="Tibber",
+            model=node.model or None,
+            sw_version=node.version,
+            via_device=parent,
+        )
 
     @property
     def available(self) -> bool:

@@ -8,6 +8,7 @@ from homeassistant.helpers import device_registry as dr
 
 from .const import CONF_LINKED_DEVICE, CORE_DOMAIN, DOMAIN
 from .coordinator import HomevoltExtraConfigEntry, async_get_core_entry
+from .entity import node_key_from_device
 from .summaries import normalize_host, pick_root_device
 
 type Identifiers = set[tuple[str, str]]
@@ -62,3 +63,30 @@ def async_remove_own_device_if_unused(
     dev_reg = dr.async_get(hass)
     if device := dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)}):
         dev_reg.async_update_device(device.id, remove_config_entry_id=entry.entry_id)
+
+
+@callback
+def async_node_device_removable(
+    entry: HomevoltExtraConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Return True for a node device whose node is no longer reported."""
+    if (key := node_key_from_device(entry.entry_id, device)) is None:
+        return False
+    return key not in entry.runtime_data.nodes.data.nodes
+
+
+@callback
+def async_ensure_own_device(
+    hass: HomeAssistant, entry: HomevoltExtraConfigEntry
+) -> None:
+    """Create the standalone device first, so node devices can sit under it."""
+    if entry.runtime_data.linked_identifiers is not None:
+        return
+    dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name="Homevolt Extra",
+        manufacturer="Tibber",
+        model="Homevolt",
+        configuration_url=f"http://{entry.runtime_data.host}",
+    )
