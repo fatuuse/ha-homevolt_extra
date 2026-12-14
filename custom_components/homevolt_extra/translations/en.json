@@ -134,44 +134,20 @@
       "firmware_efr": {
         "name": "EFR firmware"
       },
-      "pulse_grid_battery_voltage": {
-        "name": "Pulse grid battery"
-      },
-      "pulse_solar_battery_voltage": {
-        "name": "Pulse solar battery"
-      },
-      "pulse_grid_temperature": {
-        "name": "Pulse grid temperature"
-      },
-      "pulse_grid_signal": {
-        "name": "Pulse grid signal"
-      },
-      "pulse_grid_packet_delivery_rate": {
-        "name": "Pulse grid packet delivery"
-      },
-      "pulse_solar_temperature": {
-        "name": "Pulse solar temperature"
-      },
-      "pulse_solar_signal": {
-        "name": "Pulse solar signal"
-      },
-      "pulse_solar_packet_delivery_rate": {
-        "name": "Pulse solar packet delivery"
-      },
-      "node_battery_voltage": {
-        "name": "Node {node} battery"
-      },
-      "node_temperature": {
-        "name": "Node {node} temperature"
-      },
-      "node_signal": {
-        "name": "Node {node} signal"
-      },
-      "node_packet_delivery_rate": {
-        "name": "Node {node} packet delivery"
-      },
       "modem": {
         "name": "Modem"
+      },
+      "node_battery_voltage": {
+        "name": "Battery"
+      },
+      "node_temperature": {
+        "name": "Temperature"
+      },
+      "node_signal": {
+        "name": "Signal"
+      },
+      "node_packet_delivery_rate": {
+        "name": "Packet delivery"
       }
     },
     "binary_sensor": {
@@ -187,14 +163,8 @@
       "ota_update_running": {
         "name": "Firmware update running"
       },
-      "pulse_grid_connected": {
-        "name": "Pulse grid connected"
-      },
-      "pulse_solar_connected": {
-        "name": "Pulse solar connected"
-      },
       "node_connected": {
-        "name": "Node {node} connected"
+        "name": "Connected"
       }
     }
   },
@@ -375,6 +345,38 @@
         "solar_charge": "Solar charge",
         "solar_charge_discharge": "Solar charge/discharge",
         "full_solar_export": "Full solar export"
+      }
+    }
+  },
+  "device": {
+    "pulse_grid": {
+      "name": "Pulse grid"
+    },
+    "pulse_solar": {
+      "name": "Pulse solar"
+    },
+    "node": {
+      "name": "Sensor node {node}"
+    }
+  },
+  "issues": {
+    "core_entry_missing": {
+      "title": "Homevolt entry for {title} is missing",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Choose a Homevolt entry",
+            "description": "The built-in Homevolt entry used by Homevolt Extra no longer exists. Choose another entry to take host and password from.",
+            "data": {
+              "core_entry_id": "Homevolt entry"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "The Homevolt Extra entry no longer exists.",
+          "no_core_entries": "There is no built-in Homevolt entry. Add the Homevolt integration, or use ⋮ → Reconfigure on Homevolt Extra to enter host and password.",
+          "invalid_host": "The Homevolt entry has an invalid host."
+        }
       }
     }
   }
