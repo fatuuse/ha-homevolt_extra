@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.0 - 2026-12-13
+
+- Saknas den kopplade Homevolt-posten skapas ett ärende i Reparationer där en annan post kan väljas. Ärendet skapas också om posten tas bort medan integrationen körs.
+- Varje sensornod är en egen enhet (Pulse nät, Pulse solcell, Sensornod N) under Homevolt-enheten. Entiteterna heter Batteri, Temperatur, Signal, Paketleverans och Ansluten. Befintliga entiteter behåller sina id.
+- En sensornod som inte längre rapporteras kan tas bort från enhetssidan.
+- CI: när en release tas bort tas även dess tagg bort (Delete tag).
+- CI: CodeQL-analys av Python och workflows (vid push och PR).
+- Basic auth skickas som header i stället för `aiohttp.BasicAuth`, som är föråldrad.
+- Tog bort `info.md`; HACS visar README (`render_readme`).
+
 ## 0.0.3 - 2026-12-10
 
 - Sensor Modem: operatör som tillstånd, attributen `imei`, `imsi`, `cellid` och `band` (från `/status.json`). IMEI och IMSI sparas inte i historiken.

@@ -8,7 +8,7 @@ Tillägg till Home Assistants inbyggda [Homevolt](https://www.home-assistant.io/
 |---|---|---|
 | Loggar, Loggfel, Loggvarningar | `/logs.json` | 10 min |
 | Aktiva fel, Problem | `/error_report.json` (med brusfilter) | 30 min |
-| Pulse nät/solcell: batteri, temperatur, signal, paketleverans, ansluten (övriga noder: "Nod N …") | `/nodes.json`, `/node_metrics.json`, `/ecu_sense.json` | 10 min |
+| Egen enhet per sensornod (Pulse nät, Pulse solcell, Sensornod N): Batteri, Temperatur, Signal, Paketleverans, Ansluten | `/nodes.json`, `/node_metrics.json`, `/ecu_sense.json` | 10 min |
 | Schema, Schemalagt läge, Schemalagd effekt, Nästa schemastart | `/schedule.json` | 5 min |
 | Wi-Fi-signal, Wi-Fi, MQTT, ESP-/EFR-firmware, Firmwareuppdatering pågår, Modem (imei, imsi, cellid, band) | `/status.json` | 10 min |
 
@@ -38,6 +38,8 @@ data:
   max_charge: 3000
   max_soc: 80
 ```
+
+En sensornod som inte längre finns tas bort via enhetssidan → ⋮ → Ta bort enhet. Saknas den kopplade Homevolt-posten visas ett ärende under Inställningar → Reparationer.
 
 ## Installation
 
@@ -87,3 +89,5 @@ uv venv .venv-ha && uv pip install --python .venv-ha -r requirements_test_ha.txt
 ```
 
 Release: höj `version` i `manifest.json` och pusha till `main`. Då skapas taggen `v<version>` och en release med `homevolt_extra.zip`.
+
+Göra om en release: ta bort releasen på GitHub; taggen tas då bort automatiskt. Kör sedan Actions → **Tag** → Run workflow för att skapa den igen från nuvarande `main`.
