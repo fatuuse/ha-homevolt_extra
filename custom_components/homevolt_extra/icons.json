@@ -28,26 +28,14 @@
       "firmware_efr": {
         "default": "mdi:chip"
       },
-      "pulse_grid_battery_voltage": {
-        "default": "mdi:battery"
-      },
-      "pulse_solar_battery_voltage": {
-        "default": "mdi:battery"
+      "modem": {
+        "default": "mdi:signal-cellular-3"
       },
       "node_battery_voltage": {
         "default": "mdi:battery"
       },
-      "pulse_grid_packet_delivery_rate": {
-        "default": "mdi:access-point-network"
-      },
-      "pulse_solar_packet_delivery_rate": {
-        "default": "mdi:access-point-network"
-      },
       "node_packet_delivery_rate": {
         "default": "mdi:access-point-network"
-      },
-      "modem": {
-        "default": "mdi:signal-cellular-3"
       }
     },
     "binary_sensor": {

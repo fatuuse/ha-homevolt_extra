@@ -8,11 +8,17 @@ from datetime import timedelta
 import logging
 from typing import ClassVar
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import (
+    SIGNAL_CONFIG_ENTRY_CHANGED,
+    ConfigEntry,
+    ConfigEntryChange,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -47,8 +53,10 @@ from .const import (
     DEFAULT_STATUS_INTERVAL,
     DEFAULT_USERNAME,
     DOMAIN,
+    ISSUE_CORE_ENTRY_MISSING,
     LOGS_FETCH_LIMIT,
     MAX_LOG_ENTRIES,
+    core_issue_id,
 )
 from .summaries import (
     ErrorSummary,
@@ -233,7 +241,10 @@ class HomevoltExtraData:
     schedule: ScheduleCoordinator
     status: StatusCoordinator
     nodes: NodesCoordinator
-    linked_identifiers: set[tuple[str, str]] | None = None
+    # Core Homevolt device that entities attach to, when linked.
+    linked_device_id: str | None = None
+    # Device that node devices sit under: the linked core device or our own.
+    parent_device_id: str | None = None
 
 
 def _interval(entry: HomevoltExtraConfigEntry, key: str, default: int) -> timedelta:
@@ -277,9 +288,20 @@ def async_resolve_credentials(
     """Return credentials from the linked core entry or from this entry."""
     if entry.data.get(CONF_CORE_ENTRY_ID):
         if (core := async_get_core_entry(hass, entry)) is None:
+            ir.async_create_issue(
+                hass,
+                DOMAIN,
+                core_issue_id(entry.entry_id),
+                is_fixable=True,
+                severity=ir.IssueSeverity.ERROR,
+                translation_key=ISSUE_CORE_ENTRY_MISSING,
+                translation_placeholders={"title": entry.title},
+                data={"entry_id": entry.entry_id},
+            )
             raise ConfigEntryError(
                 translation_domain=DOMAIN, translation_key="core_entry_missing"
             )
+        ir.async_delete_issue(hass, DOMAIN, core_issue_id(entry.entry_id))
         return credentials_from_core(core)
     return Credentials(
         host=entry.data[CONF_HOST],
@@ -299,7 +321,16 @@ def async_reload_on_core_update(
     async def _core_updated(hass: HomeAssistant, _: ConfigEntry) -> None:
         hass.config_entries.async_schedule_reload(entry.entry_id)
 
+    @callback
+    def _entry_changed(change: ConfigEntryChange, changed: ConfigEntry) -> None:
+        # A removed core entry: reload so setup raises the repair issue.
+        if change is ConfigEntryChange.REMOVED and changed.entry_id == core.entry_id:
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+
     entry.async_on_unload(core.add_update_listener(_core_updated))
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_CONFIG_ENTRY_CHANGED, _entry_changed)
+    )
 
 
 async def async_create_runtime_data(

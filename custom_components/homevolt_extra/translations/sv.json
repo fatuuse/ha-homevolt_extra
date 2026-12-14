@@ -134,44 +134,20 @@
       "firmware_efr": {
         "name": "EFR-firmware"
       },
-      "pulse_grid_battery_voltage": {
-        "name": "Pulse nät batteri"
-      },
-      "pulse_solar_battery_voltage": {
-        "name": "Pulse solcell batteri"
-      },
-      "pulse_grid_temperature": {
-        "name": "Pulse nät temperatur"
-      },
-      "pulse_grid_signal": {
-        "name": "Pulse nät signal"
-      },
-      "pulse_grid_packet_delivery_rate": {
-        "name": "Pulse nät paketleverans"
-      },
-      "pulse_solar_temperature": {
-        "name": "Pulse solcell temperatur"
-      },
-      "pulse_solar_signal": {
-        "name": "Pulse solcell signal"
-      },
-      "pulse_solar_packet_delivery_rate": {
-        "name": "Pulse solcell paketleverans"
-      },
-      "node_battery_voltage": {
-        "name": "Nod {node} batteri"
-      },
-      "node_temperature": {
-        "name": "Nod {node} temperatur"
-      },
-      "node_signal": {
-        "name": "Nod {node} signal"
-      },
-      "node_packet_delivery_rate": {
-        "name": "Nod {node} paketleverans"
-      },
       "modem": {
         "name": "Modem"
+      },
+      "node_battery_voltage": {
+        "name": "Batteri"
+      },
+      "node_temperature": {
+        "name": "Temperatur"
+      },
+      "node_signal": {
+        "name": "Signal"
+      },
+      "node_packet_delivery_rate": {
+        "name": "Paketleverans"
       }
     },
     "binary_sensor": {
@@ -187,14 +163,8 @@
       "ota_update_running": {
         "name": "Firmwareuppdatering pågår"
       },
-      "pulse_grid_connected": {
-        "name": "Pulse nät ansluten"
-      },
-      "pulse_solar_connected": {
-        "name": "Pulse solcell ansluten"
-      },
       "node_connected": {
-        "name": "Nod {node} ansluten"
+        "name": "Ansluten"
       }
     }
   },
@@ -375,6 +345,38 @@
         "solar_charge": "Solladdning",
         "solar_charge_discharge": "Solladdning/urladdning",
         "full_solar_export": "Full solexport"
+      }
+    }
+  },
+  "device": {
+    "pulse_grid": {
+      "name": "Pulse nät"
+    },
+    "pulse_solar": {
+      "name": "Pulse solcell"
+    },
+    "node": {
+      "name": "Sensornod {node}"
+    }
+  },
+  "issues": {
+    "core_entry_missing": {
+      "title": "Homevolt-posten för {title} saknas",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Välj Homevolt-post",
+            "description": "Den inbyggda Homevolt-posten som Homevolt Extra använde finns inte längre. Välj en annan post, så hämtas IP och lösenord därifrån.",
+            "data": {
+              "core_entry_id": "Homevolt-post"
+            }
+          }
+        },
+        "abort": {
+          "entry_removed": "Homevolt Extra-posten finns inte längre.",
+          "no_core_entries": "Det finns ingen inbyggd Homevolt-post. Lägg till Homevolt-integrationen, eller välj ⋮ → Konfigurera om på Homevolt Extra och ange IP och lösenord.",
+          "invalid_host": "Homevolt-posten har en ogiltig värd."
+        }
       }
     }
   }
