@@ -7,19 +7,26 @@ from unittest.mock import AsyncMock
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.homevolt_extra import async_remove_config_entry_device
 from custom_components.homevolt_extra.api import (
     HomevoltExtraAuthError,
     HomevoltExtraConnectionError,
 )
-from custom_components.homevolt_extra.const import CONF_CORE_ENTRY_ID, DOMAIN
+from custom_components.homevolt_extra.const import (
+    CONF_CORE_ENTRY_ID,
+    DOMAIN,
+    core_issue_id,
+)
+from custom_components.homevolt_extra.repairs import async_create_fix_flow
 from homeassistant import config_entries
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
+from homeassistant.helpers import device_registry as dr, issue_registry as ir
 
-from .conftest import HOST
+from .conftest import HOST, NODES, RESPONSES
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -156,11 +163,11 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api: AsyncMock) 
 
     assert hass.states.get("sensor.homevolt_extra_active_errors").state == "1"
     assert hass.states.get("binary_sensor.homevolt_extra_problem").state == "on"
-    assert hass.states.get("sensor.homevolt_extra_pulse_grid_battery").state == "3.05"
-    assert hass.states.get("sensor.homevolt_extra_pulse_solar_battery").state == "2.9"
-    temperature = hass.states.get("sensor.homevolt_extra_pulse_grid_temperature")
+    assert hass.states.get("sensor.pulse_grid_battery").state == "3.05"
+    assert hass.states.get("sensor.pulse_solar_battery").state == "2.9"
+    temperature = hass.states.get("sensor.pulse_grid_temperature")
     assert float(temperature.state) == 10.0
-    connected = hass.states.get("binary_sensor.homevolt_extra_pulse_solar_connected")
+    connected = hass.states.get("binary_sensor.pulse_solar_connected")
     assert connected.state == "on"
     assert hass.states.get("sensor.homevolt_extra_log_errors").state == "1"
     assert hass.states.get("sensor.homevolt_extra_scheduled_mode").state == (
@@ -265,3 +272,48 @@ async def test_schedule_services(hass: HomeAssistant, mock_api: AsyncMock) -> No
             },
             blocking=True,
         )
+
+
+async def test_missing_core_creates_fixable_issue(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """A missing core entry raises a repair issue that can relink the entry."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=HOST, data={CONF_CORE_ENTRY_ID: "missing"}
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    issue_id = core_issue_id(entry.entry_id)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, issue_id)
+    assert issue is not None
+    assert issue.is_fixable
+
+    core = _core_entry(hass)
+    flow = await async_create_fix_flow(hass, issue_id, issue.data)
+    flow.hass = hass
+    flow.issue_id = issue_id
+    result = await flow.async_step_init()
+    assert result["type"] is FlowResultType.FORM
+    result = await flow.async_step_init({CONF_CORE_ENTRY_ID: core.entry_id})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.data == {CONF_CORE_ENTRY_ID: core.entry_id}
+
+
+async def test_stale_node_device_can_be_removed(
+    hass: HomeAssistant, mock_api: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only node devices that are no longer reported can be removed."""
+    entry = await _setup(hass)
+    dev_reg = dr.async_get(hass)
+    solar = dev_reg.async_get_device(
+        identifiers={(DOMAIN, f"{entry.entry_id}_node_solar")}
+    )
+    main = dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    assert solar is not None
+    assert solar.via_device_id == main.id
+    assert not await async_remove_config_entry_device(hass, entry, solar)
+    assert not await async_remove_config_entry_device(hass, entry, main)
+
+    monkeypatch.setitem(RESPONSES, "/nodes.json", NODES[:1])
+    await entry.runtime_data.nodes.async_refresh()
+    assert await async_remove_config_entry_device(hass, entry, solar)
