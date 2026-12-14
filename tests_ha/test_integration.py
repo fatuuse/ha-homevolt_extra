@@ -24,7 +24,11 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import device_registry as dr, issue_registry as ir
+from homeassistant.helpers import (
+    device_registry as dr,
+    entity_registry as er,
+    issue_registry as ir,
+)
 
 from .conftest import HOST, NODES, RESPONSES
 
@@ -78,6 +82,16 @@ async def test_user_flow_errors(
     )
     assert result["type"] is FlowResultType.FORM
     assert result["errors"] == {"base": key}
+
+
+def _device(
+    hass: HomeAssistant, entry_id: str, identifier: tuple[str, str]
+) -> dr.DeviceEntry | None:
+    """Find a device of one config entry by identifier."""
+    for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry_id):
+        if identifier in device.identifiers:
+            return device
+    return None
 
 
 def _core_entry(hass: HomeAssistant) -> MockConfigEntry:
@@ -304,12 +318,11 @@ async def test_stale_node_device_can_be_removed(
 ) -> None:
     """Only node devices that are no longer reported can be removed."""
     entry = await _setup(hass)
-    dev_reg = dr.async_get(hass)
-    solar = dev_reg.async_get_device(
-        identifiers={(DOMAIN, f"{entry.entry_id}_node_solar")}
-    )
-    main = dev_reg.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+    solar = _device(hass, entry.entry_id, (DOMAIN, f"{entry.entry_id}_node_solar"))
+    main = _device(hass, entry.entry_id, (DOMAIN, entry.entry_id))
+
     assert solar is not None
+    assert main is not None
     assert solar.via_device_id == main.id
     assert not await async_remove_config_entry_device(hass, entry, solar)
     assert not await async_remove_config_entry_device(hass, entry, main)
@@ -317,3 +330,33 @@ async def test_stale_node_device_can_be_removed(
     monkeypatch.setitem(RESPONSES, "/nodes.json", NODES[:1])
     await entry.runtime_data.nodes.async_refresh()
     assert await async_remove_config_entry_device(hass, entry, solar)
+
+
+async def test_entities_attach_to_core_device(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """Linked entities sit on the core device without adding this entry to it."""
+    core = _core_entry(hass)
+    core_device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=core.entry_id,
+        identifiers={("homevolt", "core-unique_ems")},
+        name="Homevolt",
+    )
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=HOST, data={CONF_CORE_ENTRY_ID: core.entry_id}
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    ent_reg = er.async_get(hass)
+    errors = ent_reg.async_get("sensor.homevolt_active_errors")
+    assert errors is not None
+    assert errors.device_id == core_device.id
+    # No device of this entry carries the core identifiers or the standalone id.
+    for device in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id):
+        assert any(i[0] == DOMAIN for i in device.identifiers)
+        assert (DOMAIN, entry.entry_id) not in device.identifiers
+    grid = _device(hass, entry.entry_id, (DOMAIN, f"{entry.entry_id}_node_grid"))
+    assert grid is not None
+    assert grid.via_device_id == core_device.id
