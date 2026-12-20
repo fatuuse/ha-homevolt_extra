@@ -41,6 +41,8 @@ data:
 
 En sensornod som inte längre finns tas bort via enhetssidan → ⋮ → Ta bort enhet. Saknas den kopplade Homevolt-posten visas ett ärende under Inställningar → Reparationer.
 
+Kräver Home Assistant 2026.9 eller senare.
+
 ## Installation
 
 1. HACS → Anpassade arkiv → lägg till detta repo som *Integration*.

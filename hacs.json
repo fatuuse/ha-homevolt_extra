@@ -3,5 +3,6 @@
   "homeassistant": "2026.9.0",
   "render_readme": true,
   "zip_release": true,
-  "filename": "homevolt_extra.zip"
+  "filename": "homevolt_extra.zip",
+  "hide_default_branch": true
 }

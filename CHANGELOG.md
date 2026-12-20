@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.1 - 2026-12-20
+
+- CI: Tests körs schemalagt en gång i månaden mot senaste Home Assistant, och kan startas manuellt.
+- CI: Validate (hassfest, HACS) körs schemalagt en gång i månaden i stället för varje dag, och kan startas manuellt.
+- HACS erbjuder inte längre nedladdning av `main`, bara releaser (`hide_default_branch`).
+- Anpassad till enhetsregistret i Home Assistant 2026.8+, där en enhet tillhör en enda konfigurationspost. Entiteterna läggs på Homevolt-enheten via `device_entry` utan att Homevolt Extra läggs till på den, sensornoderna pekar på den via `via_device_id`, och kopior av Homevolt-enheten som uppdelningen skapade tas bort.
+- Kräver Home Assistant 2026.9 eller senare.
+
 ## 0.1.0 - 2026-12-13
 
 - Saknas den kopplade Homevolt-posten skapas ett ärende i Reparationer där en annan post kan väljas. Ärendet skapas också om posten tas bort medan integrationen körs.
