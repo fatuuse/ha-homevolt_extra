@@ -5,6 +5,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    # Monthly (the 1st, 04:00 UTC): runs tests_ha against the latest Home
+    # Assistant, so API changes are found even without a push here.
+    - cron: "0 4 1 * *"
+  workflow_dispatch:
 
 jobs:
   pytest:
@@ -42,6 +47,10 @@ jobs:
         run: |
           uv venv --python "${{ steps.python.outputs.python-path }}" .venv-ha
           uv pip install --python .venv-ha -r requirements_test_ha.txt
+          # Reinstall with Home Assistant's own pins (habluetooth and others),
+          # so the harness gets the versions it was released against.
+          CONSTRAINTS="$(.venv-ha/bin/python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
+          uv pip install --python .venv-ha -r requirements_test_ha.txt -c "$CONSTRAINTS"
 
       - name: Show Home Assistant version
         run: .venv-ha/bin/python -c "from homeassistant.const import __version__; print(__version__)"

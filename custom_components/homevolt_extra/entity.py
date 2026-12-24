@@ -98,10 +98,11 @@ class HomevoltExtraNodeEntity(HomevoltExtraEntity[NodesSummary]):
     @property
     def available(self) -> bool:
         """Return False when the node is no longer reported."""
-        return super().available and self._node_key in self.coordinator.data.nodes
+        return super().available and self._node() is not None
 
     def _node(self) -> Node | None:
-        return self.coordinator.data.nodes.get(self._node_key)
+        data = self.coordinator.data
+        return None if data is None else data.nodes.get(self._node_key)
 
 
 @callback
@@ -118,6 +119,9 @@ def async_setup_node_entities[D: EntityDescription](
 
     @callback
     def _add_new() -> None:
+        if coordinator.data is None:
+            # Nodes not fetched yet; entities are added after the first success.
+            return
         new: list[Entity] = []
         for node in coordinator.data.nodes.values():
             for description in descriptions:
