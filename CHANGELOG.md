@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.2 - 2026-12-24
+
+- Bara `/error_report.json` krävs vid start. Saknas eller fallerar en annan endpoint (loggar, schema, status, sensornoder) startar integrationen ändå; de entiteterna är ej tillgängliga tills nästa lyckade hämtning, och sensornoder läggs till när de första gången hämtats.
+
 ## 0.1.1 - 2026-12-20
 
 - CI: Tests körs schemalagt en gång i månaden mot senaste Home Assistant, och kan startas manuellt.

@@ -116,4 +116,6 @@ def async_node_device_removable(
     """Return True for a node device whose node is no longer reported."""
     if (key := node_key_from_device(entry.entry_id, device)) is None:
         return False
-    return key not in entry.runtime_data.nodes.data.nodes
+    nodes = entry.runtime_data.nodes.data
+    # Unknown while nodes have never been fetched: keep the device.
+    return nodes is not None and key not in nodes.nodes

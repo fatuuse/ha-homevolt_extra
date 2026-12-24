@@ -375,13 +375,14 @@ async def async_create_runtime_data(
             _interval(entry, CONF_NODES_INTERVAL, DEFAULT_NODES_INTERVAL),
         ),
     )
+    # Required: proves the device answers and accepts the credentials.
+    # Raises ConfigEntryNotReady or ConfigEntryAuthFailed on failure.
+    await data.errors.async_config_entry_first_refresh()
+    # Optional: a missing or failing endpoint must not block setup. Its
+    # entities stay unavailable until a later refresh succeeds.
     # Sequential on purpose: keeps the load on the device low.
-    for coordinator in (
-        data.logs,
-        data.errors,
-        data.schedule,
-        data.status,
-        data.nodes,
-    ):
-        await coordinator.async_config_entry_first_refresh()
+    for coordinator in (data.logs, data.schedule, data.status, data.nodes):
+        await coordinator.async_refresh()
+        if not coordinator.last_update_success:
+            _LOGGER.debug("%s unavailable at setup", coordinator.endpoint)
     return data

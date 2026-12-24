@@ -91,7 +91,10 @@ class HomevoltExtraBinarySensor[T](HomevoltExtraEntity[T], BinarySensorEntity):
         self._update_from_data()
 
     def _update_from_data(self) -> None:
-        self._attr_is_on = self.entity_description.is_on_fn(self.coordinator.data)
+        data = self.coordinator.data
+        self._attr_is_on = (
+            None if data is None else self.entity_description.is_on_fn(data)
+        )
 
     @callback
     def _handle_coordinator_update(self) -> None:

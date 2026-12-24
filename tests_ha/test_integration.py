@@ -360,3 +360,41 @@ async def test_entities_attach_to_core_device(
     grid = _device(hass, entry.entry_id, (DOMAIN, f"{entry.entry_id}_node_grid"))
     assert grid is not None
     assert grid.via_device_id == core_device.id
+
+
+async def test_optional_endpoint_failure_does_not_block_setup(
+    hass: HomeAssistant, mock_api: AsyncMock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Setup succeeds when an optional endpoint fails; its entities follow later."""
+    original = mock_api.side_effect
+
+    async def nodes_down(path: str, params: dict[str, str] | None = None) -> object:
+        if path == "/nodes.json":
+            raise HomevoltExtraConnectionError("down")
+        return await original(path, params)
+
+    mock_api.side_effect = nodes_down
+    entry = await _setup(hass)
+    assert entry.state is ConfigEntryState.LOADED
+    assert hass.states.get("sensor.homevolt_extra_active_errors").state == "1"
+    assert hass.states.get("sensor.pulse_grid_battery") is None
+
+    mock_api.side_effect = original
+    await entry.runtime_data.nodes.async_refresh()
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.pulse_grid_battery").state == "3.05"
+
+
+async def test_required_endpoint_failure_retries_setup(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """A failing error report (the required endpoint) retries setup."""
+    mock_api.side_effect = HomevoltExtraConnectionError("down")
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=HOST,
+        data={CONF_HOST: HOST, CONF_USERNAME: "admin", CONF_PASSWORD: "test"},
+    )
+    entry.add_to_hass(hass)
+    assert not await hass.config_entries.async_setup(entry.entry_id)
+    assert entry.state is ConfigEntryState.SETUP_RETRY

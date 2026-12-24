@@ -18,7 +18,8 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry."""
     data = entry.runtime_data
-    status = data.status.data
+    logs, errors = data.logs.data, data.errors.data
+    schedule, status, nodes = data.schedule.data, data.status.data, data.nodes.data
     return {
         "entry": {
             "data": async_redact_data(dict(entry.data), TO_REDACT),
@@ -26,18 +27,18 @@ async def async_get_config_entry_diagnostics(
         },
         "logs": {
             "last_update_success": data.logs.last_update_success,
-            "total": data.logs.data.total,
-            "levels": dict(data.logs.data.levels),
+            "total": logs.total if logs else None,
+            "levels": dict(logs.levels) if logs else None,
         },
         "errors": {
             "last_update_success": data.errors.last_update_success,
-            "reported": data.errors.data.reported,
-            "active": len(data.errors.data.active),
+            "reported": errors.reported if errors else None,
+            "active": len(errors.active) if errors else None,
         },
         "schedule": {
             "last_update_success": data.schedule.last_update_success,
-            "local_mode": data.schedule.data.local_mode,
-            "entries": [e.as_dict() for e in data.schedule.data.entries],
+            "local_mode": schedule.local_mode if schedule else None,
+            "entries": [e.as_dict() for e in schedule.entries] if schedule else None,
         },
         "nodes": [
             {
@@ -52,15 +53,15 @@ async def async_get_config_entry_diagnostics(
                 if node.metrics
                 else None,
             }
-            for key, node in data.nodes.data.nodes.items()
+            for key, node in (nodes.nodes.items() if nodes else ())
         ],
         "status": {
             "last_update_success": data.status.last_update_success,
-            "firmware_esp": status.firmware_esp,
-            "firmware_efr": status.firmware_efr,
-            "wifi_rssi": status.wifi_rssi,
-            "wifi_connected": status.wifi_connected,
-            "mqtt_connected": status.mqtt_connected,
-            "ota_update_running": status.ota_update_running,
+            "firmware_esp": status.firmware_esp if status else None,
+            "firmware_efr": status.firmware_efr if status else None,
+            "wifi_rssi": status.wifi_rssi if status else None,
+            "wifi_connected": status.wifi_connected if status else None,
+            "mqtt_connected": status.mqtt_connected if status else None,
+            "ota_update_running": status.ota_update_running if status else None,
         },
     }

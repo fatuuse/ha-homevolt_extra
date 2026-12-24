@@ -266,6 +266,11 @@ class HomevoltExtraSensor[T](HomevoltExtraEntity[T], SensorEntity):
 
     def _update_from_data(self) -> None:
         data = self.coordinator.data
+        if data is None:
+            # No successful refresh yet for this endpoint.
+            self._attr_native_value = None
+            self._attr_extra_state_attributes = {}
+            return
         self._attr_native_value = self.entity_description.value_fn(data)
         self._attr_extra_state_attributes = self.entity_description.attr_fn(data)
 
