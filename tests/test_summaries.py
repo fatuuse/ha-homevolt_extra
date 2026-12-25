@@ -18,8 +18,7 @@ from summaries import (
     NodeFunction,
     ParseError,
     build_nodes_summary,
-    build_schedule_command,
-    console_failed,
+    next_schedule_boundary,
     normalize_host,
     parse_ecu_sense,
     parse_errors,
@@ -29,7 +28,7 @@ from summaries import (
     parse_schedule,
     parse_status,
     pick_root_device,
-    validate_command,
+    refresh_schedule,
 )
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
@@ -185,16 +184,6 @@ def test_parse_status() -> None:
         parse_status([])
 
 
-def test_validate_command() -> None:
-    assert validate_command("  sched_list ") == "sched_list"
-    with pytest.raises(ValueError):
-        validate_command("reset")
-    with pytest.raises(ValueError):
-        validate_command("RESET now")
-    with pytest.raises(ValueError):
-        validate_command("   ")
-
-
 def test_pick_root_device() -> None:
     assert pick_root_device([("a", None)]) == "a"
     assert pick_root_device([("a", None), ("b", "a"), ("c", "a")]) == "a"
@@ -285,30 +274,37 @@ def test_parse_nodes_bad_shape() -> None:
         parse_node_metrics([])
 
 
-def test_build_schedule_command() -> None:
-    start = datetime(2026, 12, 15, 23, 0)
-    end = datetime(2026, 12, 16, 7, 0)
-    command = build_schedule_command(
-        "sched_add",
-        "inverter_charge",
-        start=start,
-        end=end,
-        options={"max_charge": 3000, "max_soc": 80, "setpoint": None},
-    )
-    assert command == (
-        "sched_add 1 --from 2026-12-15T23:00:00 --to 2026-12-16T07:00:00"
-        " -c 3000 --max 80"
-    )
-    assert build_schedule_command("sched_set", "idle") == "sched_set 0"
-    with pytest.raises(ValueError):
-        build_schedule_command("sched_add", "idle", start=end, end=start)
-    with pytest.raises(ValueError):
-        build_schedule_command("sched_add", "nonsense")
+def test_refresh_schedule_moves_with_clock() -> None:
+    data = {
+        "schedule": [
+            {
+                "id": 1,
+                "from": T0 - 600,
+                "to": T0 + 600,
+                "type": 1,
+                "params": {"setpoint": 1000},
+            },
+            {
+                "id": 2,
+                "from": T0 + 600,
+                "to": T0 + 1200,
+                "type": 2,
+                "params": {"setpoint": 500},
+            },
+        ]
+    }
+    summary = parse_schedule(data, NOW)
+    assert summary.current is not None and summary.current.id == 1
+    assert next_schedule_boundary(summary) == NOW + timedelta(minutes=10)
 
+    later = refresh_schedule(summary, NOW + timedelta(minutes=11))
+    assert later.current is not None and later.current.id == 2
+    assert later.upcoming is None
+    assert next_schedule_boundary(later) == NOW + timedelta(minutes=20)
 
-def test_console_failed() -> None:
-    assert console_failed("Error: invalid argument")
-    assert not console_failed("> sched_clear\nexecuted successfully")
+    done = refresh_schedule(summary, NOW + timedelta(minutes=30))
+    assert done.current is None
+    assert next_schedule_boundary(done) is None
 
 
 if __name__ == "__main__":

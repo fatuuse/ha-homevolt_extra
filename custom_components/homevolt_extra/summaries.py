@@ -334,6 +334,17 @@ def parse_schedule(data: object, now: datetime) -> ScheduleSummary:
         else entry
         for i, entry in enumerate(parsed)
     )
+    return refresh_schedule(
+        ScheduleSummary(
+            local_mode=local_mode, entries=entries, current=None, upcoming=None
+        ),
+        now,
+    )
+
+
+def refresh_schedule(summary: ScheduleSummary, now: datetime) -> ScheduleSummary:
+    """Recompute the current and upcoming entry for `now`, without fetching."""
+    entries = summary.entries
     current = next(
         (
             e
@@ -343,9 +354,20 @@ def parse_schedule(data: object, now: datetime) -> ScheduleSummary:
         None,
     )
     upcoming = next((e for e in entries if e.start > now), None)
-    return ScheduleSummary(
-        local_mode=local_mode, entries=entries, current=current, upcoming=upcoming
-    )
+    return replace(summary, current=current, upcoming=upcoming)
+
+
+def next_schedule_boundary(summary: ScheduleSummary) -> datetime | None:
+    """Return when the current or upcoming entry changes next, if known."""
+    candidates = [
+        t
+        for t in (
+            summary.current.end if summary.current else None,
+            summary.upcoming.start if summary.upcoming else None,
+        )
+        if t is not None
+    ]
+    return min(candidates) if candidates else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -400,19 +422,6 @@ def parse_status(data: object) -> StatusSummary:
         lte_cell_id=_str_or_none(lte.get("cell_id")),
         lte_band=_str_or_none(lte.get("band")),
     )
-
-
-BLOCKED_COMMANDS: Final[frozenset[str]] = frozenset({"reset"})
-
-
-def validate_command(command: str) -> str:
-    """Return a cleaned console command or raise ValueError if not allowed."""
-    cleaned = " ".join(command.split())
-    if not cleaned:
-        raise ValueError("empty command")
-    if cleaned.split(" ", 1)[0].lower() in BLOCKED_COMMANDS:
-        raise ValueError("command not allowed")
-    return cleaned
 
 
 def pick_root_device(devices: Iterable[tuple[str, str | None]]) -> str | None:
@@ -595,67 +604,3 @@ def build_nodes_summary(
             key = node.key
         result[key] = node
     return NodesSummary(nodes=result)
-
-
-# --- Schedule commands for /console.json ---
-
-SCHEDULE_FLAGS: Final[Mapping[str, str]] = {
-    "setpoint": "-s",
-    "max_charge": "-c",
-    "max_discharge": "-d",
-    "min_soc": "--min",
-    "max_soc": "--max",
-    "import_limit": "-l",
-    "export_limit": "-x",
-}
-CONSOLE_TIME_FORMAT: Final = "%Y-%m-%dT%H:%M:%S"
-_CONSOLE_FAILURE_WORDS: Final = (
-    "error",
-    "invalid",
-    "usage:",
-    "unknown command",
-    "fail",
-)
-
-
-def schedule_type_from_mode(mode: str) -> int:
-    """Return the schedule type number for a mode name."""
-    try:
-        return int(ScheduleType[mode.upper()])
-    except KeyError as err:
-        raise ValueError(f"unknown mode {mode}") from err
-
-
-def build_schedule_command(
-    command: str,
-    mode: str,
-    *,
-    start: datetime | None = None,
-    end: datetime | None = None,
-    options: Mapping[str, float | int | None] | None = None,
-) -> str:
-    """Build a sched_add or sched_set console command.
-
-    start and end must already be in the device's local time; they are
-    written without a UTC offset.
-    """
-    if command not in ("sched_add", "sched_set"):
-        raise ValueError("unsupported command")
-    if start is not None and end is not None and end <= start:
-        raise ValueError("end must be after start")
-    parts = [command, str(schedule_type_from_mode(mode))]
-    if start is not None:
-        parts += ["--from", start.strftime(CONSOLE_TIME_FORMAT)]
-    if end is not None:
-        parts += ["--to", end.strftime(CONSOLE_TIME_FORMAT)]
-    for name, flag in SCHEDULE_FLAGS.items():
-        value = (options or {}).get(name)
-        if value is not None:
-            parts += [flag, str(round(value))]
-    return " ".join(parts)
-
-
-def console_failed(output: str) -> bool:
-    """Return True when console output looks like an error."""
-    text = output.lower()
-    return any(word in text for word in _CONSOLE_FAILURE_WORDS)

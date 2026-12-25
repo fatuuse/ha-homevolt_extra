@@ -24,6 +24,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.typing import StateType
 
+from .const import LOGS_FETCH_LIMIT
 from .coordinator import HomevoltExtraConfigEntry, HomevoltExtraCoordinator
 from .entity import (
     HomevoltExtraEntity,
@@ -60,6 +61,8 @@ class HomevoltExtraSensorDescription[T](SensorEntityDescription):
 
 def _log_attributes(data: LogSummary) -> Attributes:
     return {
+        # Counts cover only the rows fetched, not the device's whole log.
+        "window": LOGS_FETCH_LIMIT,
         **{level: count for level, count in data.levels.items()},
         "latest": [entry.as_dict() for entry in data.latest],
     }

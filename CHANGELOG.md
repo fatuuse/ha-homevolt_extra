@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.4 - 2026-12-25
+
+- Konsolkommandon räknas som misslyckade bara när konsolen svarar `returned non-zero error code`, inte när svaret innehåller ord som "error" eller "fail". Gäller alla kommandon, även `console_command`.
+- Fler blockerade kommandon: `factory_reset`, `lte_clear_sim`, alla vars första ord innehåller `reset` (utom `lte_restart`) och `reset` som argument.
+- Kommandologiken ligger i en egen modul (`commands.py`) med egna tester.
+- Schemasensorerna räknas om lokalt vid varje schemagräns, så de byter värde i tid utan extra anrop till enheten.
+- Loggsensorerna heter nu "Senaste loggar", "Fel i senaste loggar" och "Varningar i senaste loggar", och har attributet `window` (antal hämtade rader). Entitets-id är oförändrade.
+- Samma gränser i UI och kod: effekt 0–100 000 W; schema-id utan övre gräns.
+
+## 0.1.3 - 2026-12-24
+
+- CI: release-texten hämtas från versionens avsnitt i CHANGELOG (`gh release edit --notes-file`). Saknas avsnittet behålls GitHubs genererade text.
+- CI: testerna mot Home Assistant installeras med Home Assistants egna versionslåsningar (`package_constraints.txt`), så att t.ex. `habluetooth` får rätt version.
+
 ## 0.1.2 - 2026-12-24
 
 - Bara `/error_report.json` krävs vid start. Saknas eller fallerar en annan endpoint (loggar, schema, status, sensornoder) startar integrationen ändå; de entiteterna är ej tillgängliga tills nästa lyckade hämtning, och sensornoder läggs till när de första gången hämtats.
