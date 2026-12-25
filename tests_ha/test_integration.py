@@ -30,7 +30,7 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 
-from .conftest import HOST, NODES, RESPONSES
+from .conftest import CONSOLE_OK, HOST, NODES, RESPONSES
 
 
 async def _setup(hass: HomeAssistant) -> MockConfigEntry:
@@ -183,7 +183,7 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_api: AsyncMock) 
     assert float(temperature.state) == 10.0
     connected = hass.states.get("binary_sensor.pulse_solar_connected")
     assert connected.state == "on"
-    assert hass.states.get("sensor.homevolt_extra_log_errors").state == "1"
+    assert hass.states.get("sensor.homevolt_extra_errors_in_recent_logs").state == "1"
     assert hass.states.get("sensor.homevolt_extra_scheduled_mode").state == (
         "inverter_charge"
     )
@@ -223,7 +223,7 @@ async def test_console_command(hass: HomeAssistant, mock_api: AsyncMock) -> None
         blocking=True,
         return_response=True,
     )
-    assert response == {"output": "executed successfully"}
+    assert response == {"output": CONSOLE_OK}
 
     with pytest.raises(ServiceValidationError):
         await hass.services.async_call(

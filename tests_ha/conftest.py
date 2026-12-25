@@ -111,6 +111,11 @@ NODE_METRICS = {
         "packet_delivery_rate": 90,
     },
 }
+# Words like "errors" and "fail" must not be read as a failure.
+CONSOLE_OK = (
+    "> sched_list\n0 errors, fail-safe: off\n"
+    "Command 'sched_list' executed successfully\n"
+)
 RESPONSES: dict[str, object] = {
     "/nodes.json": NODES,
     "/ecu_sense.json": ECU_SENSE,
@@ -143,7 +148,7 @@ def mock_api() -> Generator[AsyncMock]:
         ) as get_json,
         patch(
             "custom_components.homevolt_extra.api.HomevoltExtraClient.async_console",
-            new=AsyncMock(return_value="executed successfully"),
+            new=AsyncMock(return_value=CONSOLE_OK),
         ),
     ):
         yield get_json

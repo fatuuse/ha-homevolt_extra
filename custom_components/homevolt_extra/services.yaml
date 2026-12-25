@@ -46,7 +46,7 @@ add_schedule:
       selector:
         number:
           min: 0
-          max: 50000
+          max: 100000
           step: 100
           unit_of_measurement: W
           mode: box
@@ -83,7 +83,6 @@ delete_schedule:
       selector:
         number:
           min: 0
-          max: 100000
           mode: box
 
 clear_schedule:

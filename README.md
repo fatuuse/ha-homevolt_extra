@@ -6,7 +6,7 @@ Tillägg till Home Assistants inbyggda [Homevolt](https://www.home-assistant.io/
 
 | Entitet | Källa | Uppdatering |
 |---|---|---|
-| Loggar, Loggfel, Loggvarningar | `/logs.json` | 10 min |
+| Senaste loggar, Fel i senaste loggar, Varningar i senaste loggar (räknar de 100 senaste raderna, inte hela loggen) | `/logs.json` | 10 min |
 | Aktiva fel, Problem | `/error_report.json` (med brusfilter) | 30 min |
 | Egen enhet per sensornod (Pulse nät, Pulse solcell, Sensornod N): Batteri, Temperatur, Signal, Paketleverans, Ansluten | `/nodes.json`, `/node_metrics.json`, `/ecu_sense.json` | 10 min |
 | Schema, Schemalagt läge, Schemalagd effekt, Nästa schemastart | `/schedule.json` | 5 min |
@@ -24,9 +24,11 @@ Tjänster (alla returnerar enhetens textsvar):
 | `set_schedule` | `sched_set` | Ersätter hela schemat med ett läge som gäller direkt. |
 | `delete_schedule` | `sched_del` | Tar bort en punkt (id finns i attributet `schedule`). |
 | `clear_schedule` | `sched_clear` | Tar bort alla punkter. |
-| `console_command` | valfritt | Kör ett eget kommando. `reset` är blockerat. |
+| `console_command` | valfritt | Kör ett eget kommando. Blockerat: `reset`, `factory_reset`, `lte_clear_sim`, kommandon vars första ord innehåller `reset` (utom `lte_restart`) och `reset` som argument. |
 
-Tider skickas i Home Assistants tidszon utan offset.
+Tider skickas i Home Assistants tidszon utan offset. Effektgränser: 0–100 000 W. Ett kommando räknas som misslyckat bara när konsolen svarar `returned non-zero error code`.
+
+Schemasensorerna (läge, effekt, nästa start) byter värde exakt när en schemapunkt börjar eller slutar, utan att vänta på nästa hämtning.
 
 ```yaml
 action: homevolt_extra.add_schedule

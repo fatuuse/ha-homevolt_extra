@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from typing import ClassVar
 
@@ -14,11 +14,12 @@ from homeassistant.config_entries import (
     ConfigEntryChange,
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryError
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
+from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -67,6 +68,7 @@ from .summaries import (
     ScheduleSummary,
     StatusSummary,
     build_nodes_summary,
+    next_schedule_boundary,
     normalize_host,
     parse_ecu_sense,
     parse_errors,
@@ -75,6 +77,7 @@ from .summaries import (
     parse_nodes,
     parse_schedule,
     parse_status,
+    refresh_schedule,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -173,12 +176,58 @@ class ErrorsCoordinator(HomevoltExtraCoordinator[ErrorSummary]):
 
 
 class ScheduleCoordinator(HomevoltExtraCoordinator[ScheduleSummary]):
-    """Coordinator for /schedule.json."""
+    """Coordinator for /schedule.json.
+
+    Between fetches, the current and upcoming entry are recomputed locally at
+    each entry boundary, so the schedule sensors switch on time.
+    """
 
     endpoint = ENDPOINT_SCHEDULE
+    # Explicit for type checkers; None until the first successful refresh.
+    data: ScheduleSummary
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: HomevoltExtraConfigEntry,
+        client: HomevoltExtraClient,
+        interval: timedelta,
+    ) -> None:
+        """Initialise the coordinator and the boundary timer."""
+        super().__init__(hass, entry, client, interval)
+        self._unsub_boundary: CALLBACK_TYPE | None = None
+        unsub_listener = self.async_add_listener(self._async_schedule_boundary)
+        entry.async_on_unload(unsub_listener)
+        entry.async_on_unload(self._async_cancel_boundary)
 
     def _parse(self, raw: object) -> ScheduleSummary:
         return parse_schedule(raw, dt_util.now())
+
+    @callback
+    def _async_cancel_boundary(self) -> None:
+        if self._unsub_boundary is not None:
+            self._unsub_boundary()
+            self._unsub_boundary = None
+
+    @callback
+    def _async_schedule_boundary(self) -> None:
+        """Arm a timer for the next entry boundary (runs after each update)."""
+        self._async_cancel_boundary()
+        if self.data is None or (when := next_schedule_boundary(self.data)) is None:
+            return
+        self._unsub_boundary = async_track_point_in_time(
+            self.hass, self._async_boundary_reached, when + timedelta(seconds=1)
+        )
+
+    @callback
+    def _async_boundary_reached(self, _: datetime) -> None:
+        """Recompute current/upcoming locally; no request to the device."""
+        self._unsub_boundary = None
+        if self.data is None:
+            return
+        self.data = refresh_schedule(self.data, dt_util.now())
+        # Notifies entities and, through the listener above, re-arms the timer.
+        self.async_update_listeners()
 
 
 class StatusCoordinator(HomevoltExtraCoordinator[StatusSummary]):

@@ -19,6 +19,12 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.util import dt as dt_util
 
 from .api import HomevoltExtraAuthError, HomevoltExtraError
+from .commands import (
+    SCHEDULE_FLAGS,
+    build_schedule_command,
+    console_failed,
+    validate_command,
+)
 from .const import (
     ATTR_COMMAND,
     ATTR_CONFIG_ENTRY_ID,
@@ -35,18 +41,14 @@ from .const import (
     SERVICE_SET_SCHEDULE,
 )
 from .coordinator import HomevoltExtraConfigEntry
-from .summaries import (
-    SCHEDULE_FLAGS,
-    SCHEDULE_MODES,
-    build_schedule_command,
-    console_failed,
-    validate_command,
-)
+from .summaries import SCHEDULE_MODES
 
 ENTRY_SCHEMA = vol.Schema({vol.Required(ATTR_CONFIG_ENTRY_ID): cv.string})
 CONSOLE_SCHEMA = ENTRY_SCHEMA.extend({vol.Required(ATTR_COMMAND): cv.string})
 
-_WATTS = vol.All(vol.Coerce(int), vol.Range(min=0, max=50_000))
+# Must match services.yaml. 100 kW covers multi-unit installations.
+MAX_WATTS = 100_000
+_WATTS = vol.All(vol.Coerce(int), vol.Range(min=0, max=MAX_WATTS))
 _PERCENT = vol.All(vol.Coerce(int), vol.Range(min=0, max=100))
 _LIMITS = {
     vol.Optional("setpoint"): _WATTS,
@@ -101,13 +103,13 @@ async def _async_run(call: ServiceCall, command: str) -> ServiceResponse:
             translation_placeholders={"endpoint": "/console.json"},
         ) from err
 
+    if console_failed(output):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="command_failed",
+            translation_placeholders={"output": output.strip()[-200:]},
+        )
     if command.lower().startswith("sched_"):
-        if console_failed(output):
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="command_failed",
-                translation_placeholders={"output": output.strip()[-200:]},
-            )
         await data.schedule.async_request_refresh()
     return {"output": output}
 

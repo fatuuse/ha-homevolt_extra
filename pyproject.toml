@@ -1,6 +1,7 @@
 [project]
 name = "ha-homevolt-extra"
-version = "0.1.2"
+# Not the integration version; that lives in manifest.json.
+version = "0.0.0"
 description = "Homevolt Extra custom integration for Home Assistant"
 requires-python = ">=3.13"
 dependencies = []

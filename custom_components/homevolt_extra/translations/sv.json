@@ -89,13 +89,13 @@
   "entity": {
     "sensor": {
       "logs": {
-        "name": "Loggar"
+        "name": "Senaste loggar"
       },
       "log_errors": {
-        "name": "Loggfel"
+        "name": "Fel i senaste loggar"
       },
       "log_warnings": {
-        "name": "Loggvarningar"
+        "name": "Varningar i senaste loggar"
       },
       "active_errors": {
         "name": "Aktiva fel"

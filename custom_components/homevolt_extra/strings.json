@@ -89,13 +89,13 @@
   "entity": {
     "sensor": {
       "logs": {
-        "name": "Logs"
+        "name": "Recent logs"
       },
       "log_errors": {
-        "name": "Log errors"
+        "name": "Errors in recent logs"
       },
       "log_warnings": {
-        "name": "Log warnings"
+        "name": "Warnings in recent logs"
       },
       "active_errors": {
         "name": "Active errors"
