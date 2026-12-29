@@ -60,8 +60,7 @@
     "abort": {
       "already_configured": "Enheten är redan konfigurerad.",
       "reauth_successful": "Lösenordet uppdaterades.",
-      "reconfigure_successful": "Inställningarna uppdaterades.",
-      "wrong_device": "Det är en annan Homevolt-enhet än den som är konfigurerad."
+      "reconfigure_successful": "Inställningarna uppdaterades."
     }
   },
   "options": {
@@ -375,7 +374,8 @@
         "abort": {
           "entry_removed": "Homevolt Extra-posten finns inte längre.",
           "no_core_entries": "Det finns ingen inbyggd Homevolt-post. Lägg till Homevolt-integrationen, eller välj ⋮ → Konfigurera om på Homevolt Extra och ange IP och lösenord.",
-          "invalid_host": "Homevolt-posten har en ogiltig värd."
+          "invalid_host": "Homevolt-posten har en ogiltig värd.",
+          "already_configured": "En annan Homevolt Extra-post använder redan den enheten."
         }
       }
     }

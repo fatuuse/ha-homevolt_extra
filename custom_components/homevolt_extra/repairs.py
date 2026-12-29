@@ -45,6 +45,11 @@ class CoreEntryMissingRepairFlow(RepairsFlow):
                     host = credentials_from_core(core).host
                 except (KeyError, ValueError):
                     return self.async_abort(reason="invalid_host")
+                if any(
+                    other.unique_id == host and other.entry_id != entry.entry_id
+                    for other in self.hass.config_entries.async_entries(DOMAIN)
+                ):
+                    return self.async_abort(reason="already_configured")
                 self.hass.config_entries.async_update_entry(
                     entry, data={CONF_CORE_ENTRY_ID: core.entry_id}, unique_id=host
                 )

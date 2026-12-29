@@ -62,6 +62,7 @@ from .const import (
 from .summaries import (
     ErrorSummary,
     LogSummary,
+    NodeFunction,
     NodeMetrics,
     NodesSummary,
     ParseError,
@@ -243,12 +244,21 @@ class NodesCoordinator(HomevoltExtraCoordinator[NodesSummary]):
     """Coordinator for sensor nodes (nodes, ecu_sense and node_metrics)."""
 
     endpoint = ENDPOINT_NODES
+    # Last good EUI -> function map. Node unique ids depend on it, so a
+    # failed /ecu_sense.json must not turn "grid"/"solar" into EUI keys.
+    _functions: dict[str, NodeFunction] | None = None
 
     async def _async_fetch(self) -> NodesSummary:
         nodes = parse_nodes(await self.client.async_get_json(ENDPOINT_NODES))
         functions = await self._async_optional(
             ENDPOINT_ECU_SENSE, None, parse_ecu_sense
         )
+        if functions is not None:
+            self._functions = functions
+        elif self._functions is None:
+            # Never mapped yet: wait rather than create nodes with wrong ids.
+            raise ParseError("no node functions from /ecu_sense.json yet")
+        functions = self._functions
         metrics: dict[int, NodeMetrics] = {}
         # One request per node, sequential to keep the load on the hub low.
         for node in nodes:
@@ -261,7 +271,7 @@ class NodesCoordinator(HomevoltExtraCoordinator[NodesSummary]):
             )
             if value is not None:
                 metrics[node.node_id] = value
-        return build_nodes_summary(nodes, functions or {}, metrics)
+        return build_nodes_summary(nodes, functions, metrics)
 
     async def _async_optional[R](
         self,

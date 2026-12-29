@@ -398,3 +398,91 @@ async def test_required_endpoint_failure_retries_setup(
     entry.add_to_hass(hass)
     assert not await hass.config_entries.async_setup(entry.entry_id)
     assert entry.state is ConfigEntryState.SETUP_RETRY
+
+
+async def test_ecu_sense_failure_keeps_node_ids(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """A failing /ecu_sense.json reuses the last map; no duplicate node devices."""
+    entry = await _setup(hass)
+    devices_before = {
+        d.id
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    }
+    original = mock_api.side_effect
+
+    async def ecu_sense_down(path: str, params: dict[str, str] | None = None) -> object:
+        if path == "/ecu_sense.json":
+            raise HomevoltExtraConnectionError("down")
+        return await original(path, params)
+
+    mock_api.side_effect = ecu_sense_down
+    await entry.runtime_data.nodes.async_refresh()
+    await hass.async_block_till_done()
+    assert entry.runtime_data.nodes.last_update_success
+    assert set(entry.runtime_data.nodes.data.nodes) == {"grid", "solar"}
+    devices_after = {
+        d.id
+        for d in dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    }
+    assert devices_after == devices_before
+
+
+async def test_ecu_sense_never_mapped_waits(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """Without any node map yet, nodes stay unavailable instead of wrong ids."""
+    original = mock_api.side_effect
+
+    async def ecu_sense_down(path: str, params: dict[str, str] | None = None) -> object:
+        if path == "/ecu_sense.json":
+            raise HomevoltExtraConnectionError("down")
+        return await original(path, params)
+
+    mock_api.side_effect = ecu_sense_down
+    entry = await _setup(hass)
+    assert not entry.runtime_data.nodes.last_update_success
+    assert hass.states.get("sensor.pulse_grid_battery") is None
+    ent_reg = er.async_get(hass)
+    assert not [
+        e
+        for e in er.async_entries_for_config_entry(ent_reg, entry.entry_id)
+        if "_node_" in e.unique_id
+    ]
+
+
+async def test_reconfigure_manual_new_ip(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """Reconfigure accepts a new IP and moves the unique id with it."""
+    entry = await _setup(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "manual"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_HOST: "192.0.2.20", CONF_USERNAME: "admin", CONF_PASSWORD: "test"},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.data[CONF_HOST] == "192.0.2.20"
+    assert entry.unique_id == "192.0.2.20"
+
+
+async def test_reconfigure_refuses_host_of_other_entry(
+    hass: HomeAssistant, mock_api: AsyncMock
+) -> None:
+    """Reconfigure must not take over a host that another entry uses."""
+    other = MockConfigEntry(
+        domain=DOMAIN, unique_id="192.0.2.30", data={CONF_HOST: "192.0.2.30"}
+    )
+    other.add_to_hass(hass)
+    entry = await _setup(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_HOST: "192.0.2.30", CONF_USERNAME: "admin", CONF_PASSWORD: "test"},
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert entry.unique_id == HOST
