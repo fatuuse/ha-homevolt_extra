@@ -182,6 +182,8 @@ def test_parse_status() -> None:
     assert result.ota_update_running is False
     with pytest.raises(ParseError):
         parse_status([])
+    assert parse_status({"wifi_status": {"rssi": -61.6}}).wifi_rssi == -62
+    assert parse_nodes([{"node_id": 1, "rssi": -70.4}])[0].rssi == -70
 
 
 def test_pick_root_device() -> None:

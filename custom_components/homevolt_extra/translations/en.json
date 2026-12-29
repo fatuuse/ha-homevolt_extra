@@ -60,8 +60,7 @@
     "abort": {
       "already_configured": "This device is already configured.",
       "reauth_successful": "The password was updated.",
-      "reconfigure_successful": "The settings were updated.",
-      "wrong_device": "This is a different Homevolt device than the configured one."
+      "reconfigure_successful": "The settings were updated."
     }
   },
   "options": {
@@ -375,7 +374,8 @@
         "abort": {
           "entry_removed": "The Homevolt Extra entry no longer exists.",
           "no_core_entries": "There is no built-in Homevolt entry. Add the Homevolt integration, or use ⋮ → Reconfigure on Homevolt Extra to enter host and password.",
-          "invalid_host": "The Homevolt entry has an invalid host."
+          "invalid_host": "The Homevolt entry has an invalid host.",
+          "already_configured": "Another Homevolt Extra entry already uses that device."
         }
       }
     }

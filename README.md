@@ -1,5 +1,11 @@
 # Homevolt Extra
 
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9+-blue?logo=home-assistant)](https://www.home-assistant.io/)
+[![Release](https://img.shields.io/github/v/release/fatuuse/ha-homevolt_extra)](https://github.com/fatuuse/ha-homevolt_extra/releases)
+[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz)
+[![Tester och kontroller](https://img.shields.io/github/check-runs/fatuuse/ha-homevolt_extra/main?label=tester)](https://github.com/fatuuse/ha-homevolt_extra/actions)
+[![Installationer](https://img.shields.io/badge/dynamic/json?label=installationer&query=%24.homevolt_extra.total&url=https%3A%2F%2Fanalytics.home-assistant.io%2Fcustom_integrations.json)](https://analytics.home-assistant.io/custom_integrations.json)
+
 Tillägg till Home Assistants inbyggda [Homevolt](https://www.home-assistant.io/integrations/homevolt/)-integration. Läser endpoints som core inte använder, från Homevolts lokala API ([dokumentation](https://github.com/tibber/homevolt-local-api-doc)).
 
 ## Entiteter
@@ -47,7 +53,9 @@ Kräver Home Assistant 2026.9 eller senare.
 
 ## Installation
 
-1. HACS → Anpassade arkiv → lägg till detta repo som *Integration*.
+[![Lägg till i HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=fatuuse&repository=ha-homevolt_extra&category=integration)
+
+1. HACS → Anpassade arkiv → lägg till detta repo som *Integration* (eller använd knappen ovan).
 2. Installera, starta om Home Assistant.
 3. Inställningar → Enheter och tjänster → Lägg till → **Homevolt Extra**. Välj **Använd inbyggda Homevolt-integrationen** så återanvänds IP och lösenord, eller ange dem själv.
 

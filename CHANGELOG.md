@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.5 - 2026-12-29
+
+- Rättat: Konfigurera om med en ny IP-adress avbröts med "annan enhet". Nu sparas den nya adressen, utom om en annan post redan använder den.
+- Rättat: signalstyrka som anges med decimaler (t.ex. `-61.5`) blev tom; den avrundas nu.
+- Rättat: om `/ecu_sense.json` tillfälligt fallerade skapades sensornoderna som "Sensornod N" bredvid de befintliga "Pulse nät" och "Pulse solcell". Nu används senaste lyckade koppling, och utan någon koppling alls väntar sensornoderna i stället för att skapas med fel id.
+- README: märken för Home Assistant-version, release, HACS, tester och antal installationer, samt knapp för att lägga till repot i HACS.
+
 ## 0.1.4 - 2026-12-25
 
 - Konsolkommandon räknas som misslyckade bara när konsolen svarar `returned non-zero error code`, inte när svaret innehåller ord som "error" eller "fail". Gäller alla kommandon, även `console_command`.

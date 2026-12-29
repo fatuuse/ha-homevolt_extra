@@ -92,3 +92,43 @@ jobs:
           tag_name: ${{ env.RELEASE_TAG }}
           generate_release_notes: true
           files: ${{ steps.component_info.outputs.comp_dir }}/${{ steps.component_info.outputs.zip_name }}
+
+      - name: Release notes from CHANGELOG
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          version = os.environ["RELEASE_TAG"].lstrip("v")
+          changelog = Path("CHANGELOG.md")
+          if not changelog.is_file():
+              print("No CHANGELOG.md, keeping generated notes.")
+              sys.exit(0)
+
+          # Section from "## <version>" (optionally "- date") to the next "## ".
+          heading = re.compile(rf"^## v?{re.escape(version)}(\s|$)")
+          lines, inside = [], False
+          for line in changelog.read_text(encoding="utf-8").splitlines():
+              if line.startswith("## "):
+                  if inside:
+                      break
+                  inside = bool(heading.match(line))
+                  continue
+              if inside:
+                  lines.append(line)
+
+          notes = "\n".join(lines).strip()
+          if not notes:
+              print(f"No CHANGELOG section for {version}, keeping generated notes.")
+              sys.exit(0)
+          Path("release_notes.md").write_text(notes + "\n", encoding="utf-8")
+          print(notes)
+          PY
+          if [ -f release_notes.md ]; then
+            gh release edit "$RELEASE_TAG" --notes-file release_notes.md
+          fi

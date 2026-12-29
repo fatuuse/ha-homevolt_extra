@@ -53,17 +53,6 @@ def async_resolve_linked_device(
     return None
 
 
-def _own_device(
-    dev_reg: dr.DeviceRegistry, entry: HomevoltExtraConfigEntry
-) -> dr.DeviceEntry | None:
-    """Return this entry's standalone device, if it exists."""
-    identifier = (DOMAIN, entry.entry_id)
-    for device in dr.async_entries_for_config_entry(dev_reg, entry.entry_id):
-        if identifier in device.identifiers:
-            return device
-    return None
-
-
 @callback
 def async_setup_parent_device(
     hass: HomeAssistant, entry: HomevoltExtraConfigEntry

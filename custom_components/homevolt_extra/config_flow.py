@@ -211,12 +211,19 @@ class HomevoltExtraConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-a
         self, host: str, data: Mapping[str, Any]
     ) -> ConfigFlowResult:
         """Create the entry, or update it when reconfiguring."""
-        await self.async_set_unique_id(host)
         if self.source == SOURCE_RECONFIGURE:
-            self._abort_if_unique_id_mismatch(reason="wrong_device")
+            entry = self._get_reconfigure_entry()
+            # The host is the unique id; a new IP is the point of reconfiguring.
+            # Refuse only a host that another entry already uses.
+            if any(
+                other.unique_id == host and other.entry_id != entry.entry_id
+                for other in self._async_current_entries(include_ignore=False)
+            ):
+                return self.async_abort(reason="already_configured")
             return self.async_update_reload_and_abort(
-                self._get_reconfigure_entry(), data=dict(data)
+                entry, data=dict(data), unique_id=host
             )
+        await self.async_set_unique_id(host)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title="Homevolt Extra", data=dict(data))
 

@@ -101,6 +101,13 @@ def _as_int(value: object) -> int | None:
     return None
 
 
+def _as_rounded_int(value: object) -> int | None:
+    """Return an int for int-like or decimal values (e.g. RSSI -61.5)."""
+    if (number := _as_float(value)) is None:
+        return _as_int(value)
+    return round(number)
+
+
 def _as_float(value: object) -> float | None:
     """Return a float for numeric values, else None."""
     if isinstance(value, bool):
@@ -411,7 +418,7 @@ def parse_status(data: object) -> StatusSummary:
     return StatusSummary(
         firmware_esp=_str_or_none(firmware.get("esp")),
         firmware_efr=_str_or_none(firmware.get("efr")),
-        wifi_rssi=_as_int(wifi.get("rssi")),
+        wifi_rssi=_as_rounded_int(wifi.get("rssi")),
         wifi_connected=_bool_or_none(wifi.get("connected")),
         mqtt_connected=_bool_or_none(mqtt.get("connected")),
         ota_update_running=_bool_or_none(data.get("ota_update_running")),
@@ -567,7 +574,7 @@ def parse_nodes(data: object) -> list[NodeInfo]:
                 model=str(item.get("product_model") or item.get("model") or ""),
                 version=_str_or_none(item.get("version")),
                 available=_bool_or_none(item.get("available")),
-                rssi=_as_int(item.get("rssi")),
+                rssi=_as_rounded_int(item.get("rssi")),
                 pdr=_as_int(item.get("pdr")),
                 last_seen_ms=None if last_seen == _NEVER_SEEN_MS else last_seen,
             )
