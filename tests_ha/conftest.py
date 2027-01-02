@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
-from collections.abc import Generator
+from collections.abc import AsyncGenerator, Generator
 import time
 from unittest.mock import AsyncMock, patch
 
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
 import pytest
+
+from custom_components.homevolt_extra.const import DOMAIN
 
 pytest_plugins = "pytest_homeassistant_custom_component"
 
@@ -130,6 +134,16 @@ RESPONSES: dict[str, object] = {
 def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Load integrations from custom_components."""
     return
+
+
+@pytest.fixture(autouse=True)
+async def unload_loaded_entries(hass: HomeAssistant) -> AsyncGenerator[None]:
+    """Unload entries before teardown so their timers are cancelled."""
+    yield
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
 
 
 async def _fake_get_json(path: str, params: dict[str, str] | None = None) -> object:
